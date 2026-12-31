@@ -1,0 +1,135 @@
+package com.example.notifications
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.RingtoneManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.example.MainActivity
+import com.example.R
+import com.example.data.content.AdhanSoundMode
+import com.example.data.content.NotificationDisplayStyle
+
+class AdhanReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val title = intent.getStringExtra(EXTRA_TITLE) ?: "حان وقت الذكر والصلاة"
+        val body = intent.getStringExtra(EXTRA_BODY) ?: "ألا بذكر الله تطمئن القلوب"
+        val notifId = intent.getIntExtra(EXTRA_NOTIF_ID, 1001)
+        val soundModeName = intent.getStringExtra(EXTRA_SOUND_MODE) ?: AdhanSoundMode.FULL_ADHAN.name
+        val styleName = intent.getStringExtra(EXTRA_DISPLAY_STYLE) ?: NotificationDisplayStyle.EXPANDED_CARD.name
+        val soundMode = AdhanSoundMode.entries.firstOrNull { it.name == soundModeName } ?: AdhanSoundMode.FULL_ADHAN
+        val style = NotificationDisplayStyle.entries.firstOrNull { it.name == styleName } ?: NotificationDisplayStyle.EXPANDED_CARD
+        showNotification(context, title, body, notifId, soundMode, style)
+    }
+
+    companion object {
+        const val CHANNEL_ID = "noor_prayer_adhkar_channel"
+        const val CHANNEL_VIBRATE = "noor_prayer_vibrate_channel"
+        const val CHANNEL_SILENT = "noor_prayer_silent_channel"
+        const val EXTRA_TITLE = "extra_title"
+        const val EXTRA_BODY = "extra_body"
+        const val EXTRA_NOTIF_ID = "extra_notif_id"
+        const val EXTRA_SOUND_MODE = "extra_sound_mode"
+        const val EXTRA_DISPLAY_STYLE = "extra_display_style"
+
+        fun ensureChannel(context: Context) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+                val soundChannel = NotificationChannel(
+                    CHANNEL_ID,
+                    context.getString(R.string.notification_channel_prayer),
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = context.getString(R.string.notification_channel_prayer_desc)
+                    enableVibration(true)
+                    setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION), null)
+                }
+
+                val vibrateChannel = NotificationChannel(
+                    CHANNEL_VIBRATE,
+                    "تنبيهات بالاهتزاز فقط",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = "إشعارات الصلاة والأذكار بالاهتزاز"
+                    enableVibration(true)
+                    setSound(null, null)
+                }
+
+                val silentChannel = NotificationChannel(
+                    CHANNEL_SILENT,
+                    "إشعارات هادئة صامتة",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = "إشعارات مرئية هادئة"
+                    enableVibration(false)
+                    setSound(null, null)
+                }
+
+                manager.createNotificationChannel(soundChannel)
+                manager.createNotificationChannel(vibrateChannel)
+                manager.createNotificationChannel(silentChannel)
+            }
+        }
+
+        fun showNotification(
+            context: Context,
+            title: String,
+            body: String,
+            notifId: Int,
+            soundMode: AdhanSoundMode = AdhanSoundMode.FULL_ADHAN,
+            displayStyle: NotificationDisplayStyle = NotificationDisplayStyle.EXPANDED_CARD
+        ) {
+            ensureChannel(context)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                return
+            }
+
+            val channelId = when (soundMode) {
+                AdhanSoundMode.FULL_ADHAN, AdhanSoundMode.SHORT_TAKBIR -> CHANNEL_ID
+                AdhanSoundMode.VIBRATE_ONLY -> CHANNEL_VIBRATE
+                AdhanSoundMode.SILENT -> CHANNEL_SILENT
+            }
+
+            val priority = when {
+                soundMode == AdhanSoundMode.SILENT || displayStyle == NotificationDisplayStyle.QUIET_BADGE ->
+                    NotificationCompat.PRIORITY_LOW
+                soundMode == AdhanSoundMode.VIBRATE_ONLY -> NotificationCompat.PRIORITY_DEFAULT
+                else -> NotificationCompat.PRIORITY_HIGH
+            }
+
+            val openIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val pendingIntent = PendingIntent.getActivity(
+                context, notifId, openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val builder = NotificationCompat.Builder(context, channelId)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setPriority(priority)
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent)
+
+            if (displayStyle == NotificationDisplayStyle.EXPANDED_CARD) {
+                builder.setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            }
+
+            NotificationManagerCompat.from(context).notify(notifId, builder.build())
+        }
+    }
+}

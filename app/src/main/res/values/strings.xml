@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">نور الإيمان</string>
+    <string name="app_subtitle">القرآن الكريم والأذكار والمؤذن</string>
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_quran">القرآن</string>
+    <string name="nav_library">المكتبة</string>
+    <string name="nav_audio">الصوتيات</string>
+    <string name="nav_settings">الإعدادات</string>
+    <string name="section_prayer_times">مواقيت الصلاة</string>
+    <string name="section_adhkar">أذكار الصباح والمساء</string>
+    <string name="section_stories">قصص الأنبياء</string>
+    <string name="section_nawawi">الأربعين النووية</string>
+    <string name="section_hisn">حصن المسلم</string>
+    <string name="section_ruqyah">الرقية الشرعية</string>
+    <string name="section_radio">إذاعة القرآن الكريم</string>
+    <string name="section_tasbih">المسبحة الإلكترونية</string>
+    <string name="notification_channel_prayer">تنبيهات الصلاة والأذكار</string>
+    <string name="notification_channel_prayer_desc">إشعارات تذكير بأوقات الصلاة وأذكار الصباح والمساء</string>
+    <string name="offline_ready">متاح بدون إنترنت</string>
+    <string name="night_mode">وضع القراءة الليلية</string>
+    <string name="tv_mode_badge">دعم الشاشات والتابلت</string>
+</resources>

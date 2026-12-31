@@ -1,0 +1,572 @@
+package com.example
+
+import android.Manifest
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.Headphones
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SmartDisplay
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Mosque
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SmartDisplay
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import com.example.data.content.TickerPosition
+import com.example.data.local.PageLayoutSerializer
+import com.example.permissions.AppPermissionHelper
+import com.example.ui.MainTab
+import com.example.ui.MainViewModel
+import com.example.ui.components.DueDhikrPopupCard
+import com.example.ui.components.MiniAudioPlayerBar
+import com.example.ui.components.NowPlayingBottomSheet
+import com.example.ui.components.PermissionsPromptDialog
+import com.example.ui.components.ReligiousTickerOverlay
+import com.example.ui.components.SalawatReminderPopupCard
+import com.example.ui.screens.AudioLibraryScreen
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.LibraryScreen
+import com.example.ui.screens.MediaPlayerScreen
+import com.example.ui.screens.QuranScreen
+import com.example.ui.screens.QuranTvScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.theme.NoorAlImanTheme
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            val viewModel: MainViewModel = viewModel()
+            val prefs by viewModel.preferences.collectAsStateWithLifecycle()
+
+            NoorAlImanTheme(darkTheme = prefs.nightMode) {
+                NoorAlImanApp(viewModel = viewModel)
+            }
+        }
+    }
+}
+
+private data class NavDestination(
+    val tab: MainTab,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector
+)
+
+private val navDestinations = listOf(
+    NavDestination(MainTab.HOME, Icons.Rounded.Home, Icons.Outlined.Home),
+    NavDestination(MainTab.QURAN, Icons.Rounded.MenuBook, Icons.Outlined.MenuBook),
+    NavDestination(MainTab.LIBRARY, Icons.Rounded.AutoStories, Icons.Outlined.AutoStories),
+    NavDestination(MainTab.AUDIO, Icons.Rounded.Headphones, Icons.Outlined.Headphones),
+    NavDestination(MainTab.MEDIA, Icons.Rounded.SmartDisplay, Icons.Outlined.SmartDisplay),
+    NavDestination(MainTab.SETTINGS, Icons.Rounded.Settings, Icons.Outlined.Settings)
+)
+
+@Composable
+fun NoorAlImanApp(viewModel: MainViewModel) {
+    val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
+    val libraryDestination by viewModel.libraryDestination.collectAsStateWithLifecycle()
+    val prefs by viewModel.preferences.collectAsStateWithLifecycle()
+    val schedule by viewModel.prayerSchedule.collectAsStateWithLifecycle()
+    val weatherState by viewModel.weatherState.collectAsStateWithLifecycle()
+    val quranState by viewModel.quranState.collectAsStateWithLifecycle()
+    val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
+    val downloadedAudio by viewModel.downloadedAudio.collectAsStateWithLifecycle()
+    val playerState by viewModel.playerState.collectAsStateWithLifecycle()
+    val showNowPlaying by viewModel.showNowPlayingSheet.collectAsStateWithLifecycle()
+    val showSalawatPopup by viewModel.showSalawatPopup.collectAsStateWithLifecycle()
+    val dueDhikrPopup by viewModel.dueDhikrPopup.collectAsStateWithLifecycle()
+    val adhanPreviewLoading by viewModel.adhanPreviewLoading.collectAsStateWithLifecycle()
+    val localMp3Playlist by viewModel.localMp3Playlist.collectAsStateWithLifecycle()
+    val localVideos by viewModel.localVideos.collectAsStateWithLifecycle()
+    val videoChannels by viewModel.videoChannels.collectAsStateWithLifecycle()
+    val isSyncingChannels by viewModel.isSyncingChannels.collectAsStateWithLifecycle()
+    val activeVideo by viewModel.activeVideo.collectAsStateWithLifecycle()
+    val mediaSubTab by viewModel.mediaSubTab.collectAsStateWithLifecycle()
+    val quranTvState by viewModel.quranTvState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var permissionStatus by remember { mutableStateOf(AppPermissionHelper.readStatus(context)) }
+    val startupPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        permissionStatus = AppPermissionHelper.readStatus(context)
+        if (results[Manifest.permission.POST_NOTIFICATIONS] == true) {
+            viewModel.rescheduleNotifications()
+        }
+        if (results[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
+            viewModel.detectCityFromLocation()
+        }
+        viewModel.markPermissionsPromptShown()
+    }
+
+    if (selectedTab != MainTab.HOME) {
+        BackHandler { viewModel.selectTab(MainTab.HOME) }
+    }
+
+    val orderedNavDestinations = remember(prefs.pageLayout.navTabOrder) {
+        PageLayoutSerializer.applyStringOrder(
+            items = navDestinations,
+            savedOrder = prefs.pageLayout.navTabOrder,
+            keyOf = { it.tab.name }
+        )
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useNavRail = maxWidth >= 600.dp
+
+        Scaffold(
+            contentWindowInsets = WindowInsets.safeDrawing,
+            containerColor = MaterialTheme.colorScheme.background,
+            bottomBar = {
+                if (!useNavRail) {
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        tonalElevation = 4.dp
+                    ) {
+                        orderedNavDestinations.forEach { dest ->
+                            val selected = selectedTab == dest.tab
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { viewModel.selectTab(dest.tab) },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                        contentDescription = dest.tab.titleAr
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = dest.tab.titleAr,
+                                        fontSize = 10.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                modifier = Modifier.testTag("nav_${dest.tab.name.lowercase()}")
+                            )
+                        }
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (useNavRail) {
+                    // Tablet & Android TV modern ergonomic side NavigationRail
+                    NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxHeight()
+                    ) {
+                        Spacer(Modifier.height(14.dp))
+                        Icon(
+                            Icons.Rounded.Mosque,
+                            contentDescription = "نور الإيمان",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        orderedNavDestinations.forEach { dest ->
+                            val selected = selectedTab == dest.tab
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { viewModel.selectTab(dest.tab) },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                        contentDescription = dest.tab.titleAr
+                                    )
+                                },
+                                label = { Text(dest.tab.titleAr, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                modifier = Modifier.testTag("rail_${dest.tab.name.lowercase()}")
+                            )
+                        }
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    when (selectedTab) {
+                        MainTab.HOME -> HomeScreen(
+                            schedule = schedule,
+                            weatherState = weatherState,
+                            prefs = prefs,
+                            downloadedCount = downloadedAudio.size,
+                            onToggleNightMode = viewModel::toggleNightMode,
+                            onRefreshWeather = { viewModel.refreshWeather() },
+                            onOpenTab = viewModel::selectTab,
+                            onOpenMediaPlayer = viewModel::openMediaPlayer,
+                            onOpenSurah = viewModel::openSurah,
+                            onOpenQuranTv = viewModel::openQuranTv,
+                            onOpenLibrary = viewModel::openLibrarySection,
+                            onPlayTrack = viewModel::playTrack,
+                            onUpdatePageLayout = viewModel::updatePageLayout,
+                            onResetPageLayout = viewModel::resetAllPageLayouts
+                        )
+                        MainTab.QURAN -> QuranScreen(
+                            quranState = quranState,
+                            prefs = prefs,
+                            bookmarks = bookmarks,
+                            downloadedAudio = downloadedAudio,
+                            downloadProgress = playerState.downloadProgress,
+                            onOpenSurah = viewModel::openSurah,
+                            onCloseSurah = viewModel::closeSurahReader,
+                            onPlaySurahAudio = viewModel::playSurahAudio,
+                            onDownloadSurahAudio = viewModel::downloadSurahAudio,
+                            onToggleBookmark = viewModel::toggleBookmark,
+                            onAdjustFontSize = viewModel::adjustFontSize,
+                            onSelectReadingTheme = viewModel::setReadingTheme,
+                            onSelectAyahForStudy = viewModel::selectAyahForStudy,
+                            onSelectTafsirEdition = viewModel::setTafsirEdition,
+                            onToggleInlineTafsir = viewModel::setShowInlineTafsir,
+                            onToggleWordMeanings = viewModel::setShowWordMeanings,
+                            onSetMushafLayoutStyle = viewModel::setMushafLayoutStyle,
+                            onAddPdfUri = viewModel::addPdfMushafFromUri,
+                            onOpenPdfMushaf = viewModel::openPdfMushaf,
+                            onClosePdfMushaf = viewModel::closePdfMushaf,
+                            onUpdatePdfPage = viewModel::updatePdfMushafPage,
+                            onOpenSettingsTab = { viewModel.selectTab(MainTab.SETTINGS) },
+                            onUpdatePageLayout = viewModel::updatePageLayout,
+                            onResetPageLayout = viewModel::resetAllPageLayouts
+                        )
+                        MainTab.LIBRARY -> LibraryScreen(
+                            destination = libraryDestination,
+                            prefs = prefs,
+                            schedule = schedule,
+                            bookmarks = bookmarks,
+                            downloadedAudio = downloadedAudio,
+                            downloadProgress = playerState.downloadProgress,
+                            onNavigate = viewModel::openLibrarySection,
+                            onBack = viewModel::backFromLibrarySection,
+                            onOpenSurah = viewModel::openSurah,
+                            onToggleBookmark = viewModel::toggleBookmark,
+                            onIncrementTasbih = viewModel::incrementTasbih,
+                            onPlayTrack = viewModel::playTrack,
+                            onDownloadTrack = viewModel::downloadTrack,
+                            onDownloadAllTracks = viewModel::downloadAllTracks,
+                            onSaveOfflineLectureAudio = viewModel::saveOfflineLectureAudio,
+                            onExportToPhone = viewModel::exportDownloadedToPhone,
+                            onDeleteDownloaded = viewModel::deleteDownloaded,
+                            onSelectReciter = viewModel::selectReciter,
+                            onSelectCity = viewModel::selectCity,
+                            onSelectMethod = viewModel::selectMethod,
+                            onSetSinglePrayerNotify = viewModel::setSinglePrayerNotify,
+                            onSelectMuezzin = viewModel::selectMuezzin,
+                            onPreviewMuezzin = viewModel::previewMuezzinVoice,
+                            onOpenSettingsTab = { viewModel.selectTab(MainTab.SETTINGS) },
+                            onUpdatePageLayout = viewModel::updatePageLayout,
+                            onResetPageLayout = viewModel::resetAllPageLayouts
+                        )
+                        MainTab.AUDIO -> AudioLibraryScreen(
+                            prefs = prefs,
+                            playerState = playerState,
+                            downloadedAudio = downloadedAudio,
+                            onSelectReciter = viewModel::selectReciter,
+                            onPlayTrack = viewModel::playTrack,
+                            onDownloadTrack = viewModel::downloadTrack,
+                            onDownloadAllTracks = viewModel::downloadAllTracks,
+                            onExportToPhone = viewModel::exportDownloadedToPhone,
+                            onDeleteDownloaded = viewModel::deleteDownloaded,
+                            onUpdatePageLayout = viewModel::updatePageLayout
+                        )
+                        MainTab.MEDIA -> MediaPlayerScreen(
+                            selectedSubTab = mediaSubTab,
+                            onSelectSubTab = viewModel::setMediaSubTab,
+                            activeVideo = activeVideo,
+                            videoChannels = videoChannels,
+                            isSyncingChannels = isSyncingChannels,
+                            localVideos = localVideos,
+                            onSelectVideo = viewModel::selectVideo,
+                            onPrevChannel = viewModel::prevVideoChannel,
+                            onNextChannel = viewModel::nextVideoChannel,
+                            onSyncChannels = viewModel::refreshLiveVideoChannels,
+                            onPickLocalVideos = viewModel::openLocalVideoUris,
+                            onAddCustomVideoUrl = viewModel::addCustomVideoUrl,
+                            localMp3Playlist = localMp3Playlist,
+                            downloadedAudio = downloadedAudio,
+                            playerState = playerState,
+                            onPickLocalMp3s = { uris -> viewModel.addLocalMp3Uris(uris, autoPlay = true) },
+                            onRemoveLocalMp3 = viewModel::removeLocalMp3,
+                            onPlayTrack = viewModel::playTrack,
+                            onToggleAudioPlayPause = viewModel.audioPlayer::togglePlayPause,
+                            onSeekAudio = viewModel.audioPlayer::seekTo,
+                            onAudioNext = viewModel.audioPlayer::skipNext,
+                            onAudioPrev = viewModel.audioPlayer::skipPrevious,
+                            onSkipForward10s = viewModel.audioPlayer::skipForward10s,
+                            onSkipBackward10s = viewModel.audioPlayer::skipBackward10s,
+                            onToggleRepeat = viewModel.audioPlayer::toggleRepeat,
+                            onToggleShuffle = viewModel.audioPlayer::toggleShuffle,
+                            onSetAudioSpeed = viewModel.audioPlayer::setPlaybackSpeed,
+                            onSetAudioVolume = viewModel.audioPlayer::setPlayerVolume,
+                            onMarkAbLoopA = viewModel.audioPlayer::markAbLoopPointA,
+                            onMarkAbLoopB = viewModel.audioPlayer::markAbLoopPointB,
+                            onClearAbLoop = viewModel.audioPlayer::clearAbLoop,
+                            onSelectEqPreset = viewModel.audioPlayer::applyEqPreset,
+                            onSetEqBand = viewModel.audioPlayer::setEqBandLevel,
+                            onSelectSleepTimer = viewModel.audioPlayer::setSleepTimer,
+                            prefs = prefs,
+                            onUpdatePageLayout = viewModel::updatePageLayout,
+                            onMoveLocalMp3 = viewModel::moveLocalMp3
+                        )
+                        MainTab.SETTINGS -> SettingsScreen(
+                            prefs = prefs,
+                            adhanPreviewLoading = adhanPreviewLoading,
+                            onSetNightMode = viewModel::setNightMode,
+                            onSetReadingTheme = viewModel::setReadingTheme,
+                            onAdjustFontSize = viewModel::adjustFontSize,
+                            onSelectCity = viewModel::selectCity,
+                            onSelectReciter = viewModel::selectReciter,
+                            onSetPrayerNotificationsEnabled = viewModel::setPrayerNotificationsEnabled,
+                            onSetSinglePrayerNotify = viewModel::setSinglePrayerNotify,
+                            onSelectMuezzin = viewModel::selectMuezzin,
+                            onPreviewMuezzin = viewModel::previewMuezzinVoice,
+                            onSetAdhanSoundMode = viewModel::setAdhanSoundMode,
+                            onSetPreAdhanMinutes = viewModel::setPreAdhanMinutes,
+                            onSetAdhanDisplayStyle = viewModel::setAdhanDisplayStyle,
+                            onSetShowAdhanDua = viewModel::setShowAdhanDua,
+                            onSetAdhkarTime = viewModel::setAdhkarTime,
+                            onSetSalawatEnabled = viewModel::setSalawatEnabled,
+                            onSetSalawatFormula = viewModel::setSalawatFormula,
+                            onSetSalawatInterval = viewModel::setSalawatInterval,
+                            onSetSalawatSound = viewModel::setSalawatSoundEnabled,
+                            onSetSalawatVolume = viewModel::setSalawatVolume,
+                            onSetSalawatVoiceRepeatCount = viewModel::setSalawatVoiceRepeatCount,
+                            onSetSalawatStartMode = viewModel::setSalawatStartMode,
+                            onSetSalawatStartTime = viewModel::setSalawatStartTime,
+                            onSetSalawatEndTime = viewModel::setSalawatEndTime,
+                            onSetSalawatPosition = viewModel::setSalawatPosition,
+                            onUpsertSalawatOverride = viewModel::upsertSalawatOverride,
+                            onRemoveSalawatOverride = viewModel::removeSalawatOverride,
+                            onPreviewSalawatVoice = viewModel::previewSalawatVoice,
+                            onSaveSalawatOfflineAudio = viewModel::saveSalawatOfflineAudio,
+                            onTriggerSalawatNow = { viewModel.triggerSalawatReminder(sendSystemNotification = true) },
+                            onSetTickerEnabled = viewModel::setTickerEnabled,
+                            onSetTickerContentType = viewModel::setTickerContentType,
+                            onSetTickerIntervalSeconds = viewModel::setTickerIntervalSeconds,
+                            onSetTickerPosition = viewModel::setTickerPosition,
+                            onSetTickerShape = viewModel::setTickerShape,
+                            onSetTickerSize = viewModel::setTickerSize,
+                            onDetectCityFromLocation = viewModel::detectCityFromLocation,
+                            onNotificationsGranted = viewModel::rescheduleNotifications,
+                            onSelectMushafEdition = viewModel::setMushafEdition,
+                            onSetMushafLayoutStyle = viewModel::setMushafLayoutStyle,
+                            onSetMushafLineHeight = viewModel::setMushafLineHeight,
+                            onSelectTafsirEdition = viewModel::setTafsirEdition,
+                            onSetShowInlineTafsir = viewModel::setShowInlineTafsir,
+                            onSetShowWordMeanings = viewModel::setShowWordMeanings,
+                            onSetWordMeaningsStyle = viewModel::setWordMeaningsStyle,
+                            onAddPdfUri = viewModel::addPdfMushafFromUri,
+                            onOpenPdfMushaf = viewModel::openPdfMushaf,
+                            onRemovePdfMushaf = viewModel::removePdfMushaf,
+                            onSetAdhkarDisplayWhen = viewModel::setAdhkarDisplayWhen,
+                            onSetSleepAdhkarNotify = viewModel::setSleepAdhkarNotify,
+                            onSetSleepAdhkarTime = viewModel::setSleepAdhkarTime,
+                            onSetAfterPrayerAdhkarNotify = viewModel::setAfterPrayerAdhkarNotify,
+                            onSetFeaturedDhikrId = viewModel::setFeaturedDhikrId,
+                            onUpsertDhikrConfig = viewModel::upsertDhikrConfig,
+                            onDeleteCustomDhikr = viewModel::deleteCustomDhikr,
+                            onUpdatePageLayout = viewModel::updatePageLayout,
+                            onResetPageLayout = viewModel::resetAllPageLayouts
+                        )
+                    }
+
+                    // Customizable Floating Religious Notification Bar (Adhkar & Hadiths)
+                    ReligiousTickerOverlay(
+                        prefs = prefs,
+                        onOpenSettings = { viewModel.selectTab(MainTab.SETTINGS) }
+                    )
+
+                    // Interactive Salawat ("صلِّ على النبي ﷺ") Popup with configurable screen position
+                    val salawatAlign = when (prefs.salawatPosition) {
+                        TickerPosition.TOP -> Alignment.TopCenter
+                        TickerPosition.TOP_START -> Alignment.TopStart
+                        TickerPosition.TOP_END -> Alignment.TopEnd
+                        TickerPosition.CENTER -> Alignment.Center
+                        TickerPosition.BOTTOM -> Alignment.BottomCenter
+                        TickerPosition.BOTTOM_START -> Alignment.BottomStart
+                        TickerPosition.BOTTOM_END -> Alignment.BottomEnd
+                    }
+                    val salawatTopPad = if (
+                        prefs.salawatPosition == TickerPosition.TOP ||
+                        prefs.salawatPosition == TickerPosition.TOP_START ||
+                        prefs.salawatPosition == TickerPosition.TOP_END
+                    ) 74.dp else 0.dp
+                    val salawatBottomPad = if (
+                        prefs.salawatPosition == TickerPosition.BOTTOM ||
+                        prefs.salawatPosition == TickerPosition.BOTTOM_START ||
+                        prefs.salawatPosition == TickerPosition.BOTTOM_END
+                    ) 92.dp else 0.dp
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = showSalawatPopup,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier
+                            .align(salawatAlign)
+                            .padding(top = salawatTopPad, bottom = salawatBottomPad)
+                    ) {
+                        SalawatReminderPopupCard(
+                            formulaId = prefs.salawatFormulaId,
+                            overrides = prefs.salawatOverrides,
+                            totalCount = prefs.totalSalawatCount,
+                            onPlayVoice = { viewModel.previewSalawatVoice() },
+                            onConfirmSalawat = viewModel::confirmAndCountSalawat,
+                            onDismiss = viewModel::dismissSalawatPopup
+                        )
+                    }
+
+                    // Per-Dhikr Scheduled Popup Alert
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = dueDhikrPopup != null,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 92.dp)
+                    ) {
+                        dueDhikrPopup?.let { due ->
+                            DueDhikrPopupCard(
+                                due = due,
+                                onDismiss = viewModel::dismissDueDhikrPopup
+                            )
+                        }
+                    }
+
+                    // Persistent Floating Mini-Player with direct MP3 & Video Player controls
+                    MiniAudioPlayerBar(
+                        playerState = playerState,
+                        onTogglePlayPause = viewModel.audioPlayer::togglePlayPause,
+                        onClose = viewModel.audioPlayer::stop,
+                        onExpand = { viewModel.setShowNowPlayingSheet(true) },
+                        onOpenVideoPlayer = { viewModel.openMediaPlayer(0) },
+                        onOpenMp3Player = { viewModel.openMediaPlayer(1) },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .then(
+                                if (useNavRail) Modifier.navigationBarsPadding()
+                                else Modifier
+                            )
+                            .padding(bottom = 4.dp)
+                    )
+                }
+            }
+        }
+    }
+
+    if (!prefs.permissionsPromptShown &&
+        (permissionStatus.missingRuntimePermissions.isNotEmpty() || !permissionStatus.exactAlarmGranted)
+    ) {
+        PermissionsPromptDialog(
+            status = permissionStatus,
+            onGrantRuntimePermissions = {
+                val missing = permissionStatus.missingRuntimePermissions
+                if (missing.isNotEmpty()) {
+                    startupPermLauncher.launch(missing)
+                }
+            },
+            onOpenExactAlarmSettings = {
+                viewModel.markPermissionsPromptShown()
+                runCatching {
+                    context.startActivity(AppPermissionHelper.buildExactAlarmSettingsIntent(context))
+                }
+            },
+            onDismiss = viewModel::markPermissionsPromptShown
+        )
+    }
+
+    if (showNowPlaying) {
+        NowPlayingBottomSheet(
+            playerState = playerState,
+            onDismiss = { viewModel.setShowNowPlayingSheet(false) },
+            onTogglePlayPause = viewModel.audioPlayer::togglePlayPause,
+            onNext = viewModel.audioPlayer::skipNext,
+            onPrev = viewModel.audioPlayer::skipPrevious,
+            onSeek = viewModel.audioPlayer::seekTo,
+            onToggleRepeat = viewModel.audioPlayer::toggleRepeat,
+            onSelectSleepTimer = viewModel.audioPlayer::setSleepTimer,
+            onToggleShuffle = viewModel.audioPlayer::toggleShuffle,
+            onSetSpeed = viewModel.audioPlayer::setPlaybackSpeed,
+            onSkipForward10s = viewModel.audioPlayer::skipForward10s,
+            onSkipBackward10s = viewModel.audioPlayer::skipBackward10s
+        )
+    }
+
+    if (quranTvState.isOpen) {
+        QuranTvScreen(
+            state = quranTvState,
+            onClose = viewModel::closeQuranTv,
+            onSelectTab = viewModel::setQuranTvTab,
+            onTogglePlayPause = viewModel::toggleQuranTvPlayPause,
+            onToggleFullscreen = viewModel::toggleQuranTvFullscreen,
+            onToggleTafsirOverlay = viewModel::toggleQuranTvTafsirOverlay,
+            onScrubToAyah = viewModel::scrubQuranTvToAyah,
+            onPrevAyah = viewModel::prevQuranTvAyah,
+            onNextAyah = viewModel::nextQuranTvAyah,
+            onSelectSurah = { surahNum ->
+                viewModel.loadQuranTvSurah(surahNum, targetAyahNumber = 1, autoPlay = true)
+            },
+            onSelectJuz = viewModel::selectQuranTvJuz,
+            onSelectReciter = viewModel::selectQuranTvReciter,
+            onSelectBackdrop = viewModel::selectQuranTvBackdrop,
+            onSetFont = viewModel::setQtvFont,
+            onSetColor = viewModel::setQtvColor,
+            onSetFontSize = viewModel::setQtvFontSize,
+            onSetVerseVisible = viewModel::setQtvVerseVisible,
+            onSetAyahNumberVisible = viewModel::setQtvAyahNumberVisible,
+            onSetVerseBoxStyle = viewModel::setQtvVerseBoxStyle,
+            onSetAyahDurationSec = viewModel::setQtvAyahDurationSec,
+            onSetRecitationSpeed = viewModel::setQtvRecitationSpeed,
+            onSetTransitionSpeedMs = viewModel::setQtvTransitionSpeedMs,
+            onSetBackdropMotionSpeed = viewModel::setQtvBackdropMotionSpeed,
+            onSetBackdropDim = viewModel::setQtvBackdropDim
+        )
+    }
+}

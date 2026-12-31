@@ -1,0 +1,1520 @@
+package com.example.ui
+
+import android.app.Application
+import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.audio.AudioCatalog
+import com.example.data.audio.AudioCategory
+import com.example.data.audio.AudioPlayerState
+import com.example.data.audio.AudioTrack
+import com.example.data.audio.IslamicAudioPlayer
+import com.example.data.audio.LiveChannelResolver
+import com.example.data.audio.MediaCatalog
+import com.example.data.audio.VideoItem
+import com.example.data.weather.CityWeatherState
+import com.example.data.weather.WeatherService
+import com.example.data.content.AdhanSoundMode
+import com.example.data.content.AdhkarDisplayWhen
+import com.example.data.content.CustomAdhkarCatalog
+import com.example.data.content.DhikrOverrideConfig
+import com.example.data.content.EffectiveDhikrItem
+import com.example.data.content.MuezzinCatalog
+import com.example.data.content.NotificationDisplayStyle
+import com.example.data.content.SalawatCatalog
+import com.example.data.content.SalawatFormulaOverride
+import com.example.data.content.SalawatStartMode
+import com.example.data.content.TickerContentType
+import com.example.data.content.TickerPosition
+import com.example.data.content.TickerShape
+import com.example.data.content.TickerSize
+import com.example.data.local.AppDatabase
+import com.example.data.local.AppPreferences
+import com.example.data.local.BookmarkEntity
+import com.example.data.local.DownloadedAudioEntity
+import com.example.data.local.PageLayoutConfig
+import com.example.data.local.UserPreferences
+import com.example.data.prayer.CalculationMethod
+import com.example.data.prayer.DailyPrayerSchedule
+import com.example.data.prayer.IslamicCities
+import com.example.data.prayer.PrayerTimeCalculator
+import android.content.Intent
+import android.graphics.pdf.PdfRenderer
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import com.example.data.quran.Ayah
+import com.example.data.quran.MushafLayoutStyle
+import com.example.data.quran.PdfMushafEdition
+import com.example.data.quran.QuranAudioCacheManager
+import com.example.data.quran.QuranIndex
+import com.example.data.quran.QuranRepository
+import com.example.data.quran.QuranTvCatalog
+import com.example.data.quran.QuranTvVerseBoxStyle
+import com.example.data.quran.SurahLoadResult
+import com.example.data.quran.WordMeaningsStyle
+import com.example.notifications.AdhanReminderReceiver
+import com.example.notifications.NotificationScheduler
+import com.example.permissions.AppPermissionHelper
+import com.example.ui.theme.ReadingTheme
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+enum class MainTab(val titleAr: String) {
+    HOME("الرئيسية"),
+    QURAN("القرآن"),
+    LIBRARY("المكتبة"),
+    AUDIO("الإذاعة"),
+    MEDIA("فيديو/MP3"),
+    SETTINGS("الإعدادات")
+}
+
+sealed class LibraryDestination {
+    data object Hub : LibraryDestination()
+    data class Adhkar(val initialTab: Int = 0) : LibraryDestination()
+    data object Stories : LibraryDestination()
+    data object Nawawi : LibraryDestination()
+    data object Lectures : LibraryDestination()
+    data object OfflineAudio : LibraryDestination()
+    data object Hisn : LibraryDestination()
+    data object Ruqyah : LibraryDestination()
+    data object Tasbih : LibraryDestination()
+    data object PrayerTimes : LibraryDestination()
+    data object Bookmarks : LibraryDestination()
+}
+
+data class QuranReaderState(
+    val selectedSurahNumber: Int? = null,
+    val isLoading: Boolean = false,
+    val verses: List<Ayah> = emptyList(),
+    val tafsirByAyah: Map<Int, String> = emptyMap(),
+    val selectedAyahForStudy: Ayah? = null,
+    val viewingPdfMushafId: String? = null,
+    val isOfflineCached: Boolean = false,
+    val errorAr: String? = null
+)
+
+data class QuranTvState(
+    val isOpen: Boolean = false,
+    val isFullscreen: Boolean = false,
+    val selectedTab: Int = 0, // 0=آيات, 1=سورة, 2=جزء, 3=القارئ, 4=الخلفية, 5=الخط والمظهر
+    val surahNumber: Int = 1,
+    val currentAyahIndex: Int = 0,
+    val verses: List<Ayah> = emptyList(),
+    val tafsirByAyah: Map<Int, String> = emptyMap(),
+    val reciterId: String = "sudais",
+    val backdropId: String = "clouds",
+    val fontId: String = "amiri",
+    val colorId: String = "white",
+    val fontSizeSp: Float = 27f,
+    val verseVisible: Boolean = true,
+    val ayahNumberVisible: Boolean = true,
+    val verseBoxStyle: QuranTvVerseBoxStyle = QuranTvVerseBoxStyle.TRANSPARENT_GLOW,
+    val ayahDurationSec: Float = 6.5f,
+    val recitationSpeed: Float = 1.0f,
+    val transitionSpeedMs: Int = 700,
+    val backdropMotionSpeed: Float = 1.0f,
+    val backdropDim: Float = 0.45f,
+    val isPlaying: Boolean = false,
+    val isBuffering: Boolean = false,
+    val isLoadingVerses: Boolean = false,
+    val showTafsirOverlay: Boolean = false,
+    val isOfflineVisualMode: Boolean = false,
+    val playInBackground: Boolean = true,
+    val isAyahCached: Boolean = false,
+    val cachedFilesCount: Int = 0,
+    val cacheSizeText: String = "٠ ميجابايت",
+    val customBackdropUri: String? = null,
+    val statusBannerAr: String? = null,
+    val errorAr: String? = null
+)
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private val appContext = application.applicationContext
+    private val db = AppDatabase.getInstance(appContext)
+    private val dao = db.islamicDao()
+    private val prefsRepo = AppPreferences(appContext)
+    private val quranRepo = QuranRepository(dao)
+    val audioPlayer = IslamicAudioPlayer(appContext, dao)
+
+    val preferences: StateFlow<UserPreferences> = prefsRepo.preferencesFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, UserPreferences())
+
+    val bookmarks: StateFlow<List<BookmarkEntity>> = dao.observeBookmarks()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val downloadedAudio: StateFlow<List<DownloadedAudioEntity>> = dao.observeDownloadedAudio()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val playerState: StateFlow<AudioPlayerState> = audioPlayer.state
+
+    private val _selectedTab = MutableStateFlow(MainTab.HOME)
+    val selectedTab: StateFlow<MainTab> = _selectedTab.asStateFlow()
+
+    private val _libraryDestination = MutableStateFlow<LibraryDestination>(LibraryDestination.Hub)
+    val libraryDestination: StateFlow<LibraryDestination> = _libraryDestination.asStateFlow()
+
+    private val _prayerSchedule = MutableStateFlow(computeSchedule(UserPreferences()))
+    val prayerSchedule: StateFlow<DailyPrayerSchedule> = _prayerSchedule.asStateFlow()
+
+    private val _quranState = MutableStateFlow(QuranReaderState())
+    val quranState: StateFlow<QuranReaderState> = _quranState.asStateFlow()
+
+    private val _showNowPlayingSheet = MutableStateFlow(false)
+    val showNowPlayingSheet: StateFlow<Boolean> = _showNowPlayingSheet.asStateFlow()
+
+    private val _showSalawatPopup = MutableStateFlow(false)
+    val showSalawatPopup: StateFlow<Boolean> = _showSalawatPopup.asStateFlow()
+
+    private val _dueDhikrPopup = MutableStateFlow<EffectiveDhikrItem?>(null)
+    val dueDhikrPopup: StateFlow<EffectiveDhikrItem?> = _dueDhikrPopup.asStateFlow()
+
+    private val _adhanPreviewLoading = MutableStateFlow(false)
+    val adhanPreviewLoading: StateFlow<Boolean> = _adhanPreviewLoading.asStateFlow()
+
+    private val _weatherState = MutableStateFlow(CityWeatherState(isLoading = true))
+    val weatherState: StateFlow<CityWeatherState> = _weatherState.asStateFlow()
+
+    private val _localMp3Playlist = MutableStateFlow<List<AudioTrack>>(emptyList())
+    val localMp3Playlist: StateFlow<List<AudioTrack>> = _localMp3Playlist.asStateFlow()
+
+    private val _localVideos = MutableStateFlow<List<VideoItem>>(emptyList())
+    val localVideos: StateFlow<List<VideoItem>> = _localVideos.asStateFlow()
+
+    private val _videoChannels = MutableStateFlow(MediaCatalog.islamicVideoChannels)
+    val videoChannels: StateFlow<List<VideoItem>> = _videoChannels.asStateFlow()
+
+    private val _isSyncingChannels = MutableStateFlow(false)
+    val isSyncingChannels: StateFlow<Boolean> = _isSyncingChannels.asStateFlow()
+
+    private val _activeVideo = MutableStateFlow<VideoItem?>(MediaCatalog.islamicVideoChannels.first())
+    val activeVideo: StateFlow<VideoItem?> = _activeVideo.asStateFlow()
+
+    private val _mediaSubTab = MutableStateFlow(0) // 0 = Video, 1 = MP3
+    val mediaSubTab: StateFlow<Int> = _mediaSubTab.asStateFlow()
+
+    private val _quranTvState = MutableStateFlow(QuranTvState())
+    val quranTvState: StateFlow<QuranTvState> = _quranTvState.asStateFlow()
+
+    private var qtvMediaPlayer: MediaPlayer? = null
+    private var qtvVisualTimerJob: Job? = null
+    private var qtvBannerJob: Job? = null
+    private var qtvPlayToken: Long = 0L
+
+    private var tts: TextToSpeech? = null
+    private var ttsReady: Boolean = false
+
+    init {
+        tts = TextToSpeech(appContext) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                val res = tts?.setLanguage(Locale.forLanguageTag("ar"))
+                ttsReady = res != TextToSpeech.LANG_MISSING_DATA && res != TextToSpeech.LANG_NOT_SUPPORTED
+            }
+        }
+
+        // Auto-sync live Quran & Islamic TV stream links in the background
+        refreshLiveVideoChannels()
+
+        // Keep prayer countdown ticking smoothly every second
+        viewModelScope.launch {
+            while (isActive) {
+                _prayerSchedule.value = computeSchedule(preferences.value)
+                delay(1000L)
+            }
+        }
+
+        // Reschedule notifications and refresh live weather whenever preferences/city change
+        var lastWeatherCityId: String? = null
+        viewModelScope.launch {
+            preferences.collect { prefs ->
+                val sched = computeSchedule(prefs)
+                _prayerSchedule.value = sched
+                runCatching { NotificationScheduler.scheduleAll(appContext, sched, prefs) }
+                if (prefs.selectedCityId != lastWeatherCityId) {
+                    lastWeatherCityId = prefs.selectedCityId
+                    refreshWeather(prefs.selectedCityId)
+                }
+                _quranTvState.update {
+                    it.copy(
+                        backdropId = prefs.qtvBackdropId,
+                        fontId = prefs.qtvFontId,
+                        colorId = prefs.qtvColorId,
+                        fontSizeSp = prefs.qtvFontSizeSp,
+                        verseVisible = prefs.qtvVerseVisible,
+                        ayahNumberVisible = prefs.qtvAyahNumberVisible,
+                        verseBoxStyle = prefs.qtvVerseBoxStyle,
+                        ayahDurationSec = prefs.qtvAyahDurationSec,
+                        recitationSpeed = prefs.qtvRecitationSpeed,
+                        transitionSpeedMs = prefs.qtvTransitionSpeedMs,
+                        backdropMotionSpeed = prefs.qtvBackdropMotionSpeed,
+                        backdropDim = prefs.qtvBackdropDim
+                    )
+                }
+            }
+        }
+
+        // In-app Salawat reminder loop based on user's configured interval & start schedule
+        viewModelScope.launch {
+            while (isActive) {
+                val prefs = preferences.value
+                val intervalMs = (prefs.salawatIntervalMinutes.coerceAtLeast(1) * 60_000L)
+                delay(intervalMs)
+                val latest = preferences.value
+                if (latest.salawatEnabled &&
+                    SalawatCatalog.isWithinSchedule(
+                        mode = latest.salawatStartMode,
+                        startHour = latest.salawatStartHour,
+                        startMinute = latest.salawatStartMinute,
+                        endHour = latest.salawatEndHour,
+                        endMinute = latest.salawatEndMinute
+                    )
+                ) {
+                    triggerSalawatReminder(sendSystemNotification = false)
+                }
+            }
+        }
+
+        // Per-Dhikr scheduled time watcher (displays the Dhikr automatically at its scheduled minute)
+        viewModelScope.launch {
+            var lastTriggeredKey = ""
+            while (isActive) {
+                val cal = java.util.Calendar.getInstance()
+                val h = cal.get(java.util.Calendar.HOUR_OF_DAY)
+                val m = cal.get(java.util.Calendar.MINUTE)
+                val minuteKey = "${cal.get(java.util.Calendar.DAY_OF_YEAR)}_${h}_${m}"
+                val due = CustomAdhkarCatalog.allEffectiveItems(preferences.value.dhikrConfigs)
+                    .firstOrNull { entry ->
+                        entry.enabled && entry.scheduledHour == h && (entry.scheduledMinute ?: 0) == m
+                    }
+                if (due != null) {
+                    val fullKey = "${due.item.id}_$minuteKey"
+                    if (fullKey != lastTriggeredKey) {
+                        lastTriggeredKey = fullKey
+                        _dueDhikrPopup.value = due
+                    }
+                }
+                delay(20_000L)
+            }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        releaseQuranTvPlayer()
+        tts?.stop()
+        tts?.shutdown()
+    }
+
+    private fun computeSchedule(prefs: UserPreferences): DailyPrayerSchedule {
+        val city = IslamicCities.byId(prefs.selectedCityId)
+        val method = CalculationMethod.entries.firstOrNull { it.id == prefs.selectedMethodId }
+            ?: city.defaultMethod
+        return PrayerTimeCalculator.calculateSchedule(city, method)
+    }
+
+    fun selectTab(tab: MainTab) {
+        _selectedTab.value = tab
+        if (tab == MainTab.LIBRARY) {
+            _libraryDestination.value = LibraryDestination.Hub
+        }
+    }
+
+    fun openLibrarySection(destination: LibraryDestination) {
+        _selectedTab.value = MainTab.LIBRARY
+        _libraryDestination.value = destination
+    }
+
+    fun backFromLibrarySection() {
+        _libraryDestination.value = LibraryDestination.Hub
+    }
+
+    fun openSurah(surahNumber: Int) {
+        _selectedTab.value = MainTab.QURAN
+        viewModelScope.launch {
+            prefsRepo.setLastReadSurah(surahNumber)
+            val currentPrefs = preferences.value
+            _quranState.update {
+                it.copy(
+                    selectedSurahNumber = surahNumber,
+                    isLoading = true,
+                    selectedAyahForStudy = null,
+                    viewingPdfMushafId = null,
+                    errorAr = null
+                )
+            }
+            when (
+                val result = quranRepo.loadSurahVerses(
+                    surahNumber = surahNumber,
+                    mushafEditionId = currentPrefs.selectedMushafId,
+                    tafsirEditionId = currentPrefs.selectedTafsirId
+                )
+            ) {
+                is SurahLoadResult.Success -> {
+                    _quranState.update {
+                        it.copy(
+                            selectedSurahNumber = surahNumber,
+                            isLoading = false,
+                            verses = result.verses,
+                            tafsirByAyah = result.tafsirByAyah,
+                            isOfflineCached = result.isFromOfflineCache
+                        )
+                    }
+                }
+                is SurahLoadResult.Error -> {
+                    _quranState.update {
+                        it.copy(
+                            selectedSurahNumber = surahNumber,
+                            isLoading = false,
+                            errorAr = result.messageAr
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun closeSurahReader() {
+        _quranState.update { it.copy(selectedSurahNumber = null, selectedAyahForStudy = null) }
+    }
+
+    fun toggleNightMode() {
+        viewModelScope.launch {
+            prefsRepo.setNightMode(!preferences.value.nightMode)
+        }
+    }
+
+    fun setNightMode(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setNightMode(enabled) }
+    }
+
+    fun setReadingTheme(theme: ReadingTheme) {
+        viewModelScope.launch { prefsRepo.setReadingTheme(theme) }
+    }
+
+    fun adjustFontSize(delta: Float) {
+        viewModelScope.launch {
+            prefsRepo.setReaderFontSize(preferences.value.readerFontSizeSp + delta)
+        }
+    }
+
+    fun selectCity(cityId: String) {
+        val city = IslamicCities.byId(cityId)
+        viewModelScope.launch {
+            prefsRepo.setCity(city.id, city.defaultMethod.id)
+        }
+    }
+
+    fun selectMethod(methodId: String) {
+        viewModelScope.launch { prefsRepo.setMethod(methodId) }
+    }
+
+    fun setPrayerNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setPrayerNotificationsEnabled(enabled) }
+    }
+
+    fun setSinglePrayerNotify(key: String, enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setSinglePrayerNotify(key, enabled) }
+    }
+
+    fun incrementTasbih() {
+        viewModelScope.launch { prefsRepo.incrementTotalTasbih() }
+    }
+
+    fun selectReciter(reciterId: String) {
+        viewModelScope.launch { prefsRepo.setReciter(reciterId) }
+    }
+
+    // Muezzin & Adhan Display Actions
+    fun selectMuezzin(muezzinId: String) {
+        viewModelScope.launch { prefsRepo.setMuezzin(muezzinId) }
+    }
+
+    fun previewMuezzinVoice(muezzinId: String) {
+        val voice = MuezzinCatalog.byId(muezzinId)
+        viewModelScope.launch {
+            _adhanPreviewLoading.value = true
+            val track = MuezzinCatalog.resolveAdhanTrack(voice)
+            _adhanPreviewLoading.value = false
+            if (track != null) {
+                audioPlayer.play(track, listOf(track))
+            } else {
+                // Offline fallback via Arabic TTS Adhan call
+                if (ttsReady) {
+                    tts?.speak(
+                        "الله أكبر الله أكبر، أشهد أن لا إله إلا الله، أشهد أن محمداً رسول الله، حي على الصلاة، حي على الفلاح، الله أكبر الله أكبر، لا إله إلا الله",
+                        TextToSpeech.QUEUE_FLUSH,
+                        null,
+                        "adhan_preview"
+                    )
+                }
+            }
+        }
+    }
+
+    fun setAdhanSoundMode(mode: AdhanSoundMode) {
+        viewModelScope.launch { prefsRepo.setAdhanSoundMode(mode) }
+    }
+
+    fun setPreAdhanMinutes(minutes: Int) {
+        viewModelScope.launch { prefsRepo.setPreAdhanMinutes(minutes) }
+    }
+
+    fun setAdhanDisplayStyle(style: NotificationDisplayStyle) {
+        viewModelScope.launch { prefsRepo.setAdhanDisplayStyle(style) }
+    }
+
+    fun setShowAdhanDua(show: Boolean) {
+        viewModelScope.launch { prefsRepo.setShowAdhanDua(show) }
+    }
+
+    fun setAdhkarTime(isMorning: Boolean, hour: Int, minute: Int) {
+        viewModelScope.launch { prefsRepo.setAdhkarTime(isMorning, hour, minute) }
+    }
+
+    // Salawat ("صلِّ على النبي ﷺ") Actions
+    fun setSalawatEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setSalawatEnabled(enabled) }
+    }
+
+    fun setSalawatFormula(formulaId: String) {
+        viewModelScope.launch { prefsRepo.setSalawatFormula(formulaId) }
+    }
+
+    fun setSalawatInterval(minutes: Int) {
+        viewModelScope.launch { prefsRepo.setSalawatInterval(minutes) }
+    }
+
+    fun setSalawatSoundEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setSalawatSoundEnabled(enabled) }
+    }
+
+    fun setSalawatVolume(volume: Float) {
+        viewModelScope.launch { prefsRepo.setSalawatVolume(volume) }
+    }
+
+    fun setSalawatVoiceRepeatCount(count: Int) {
+        viewModelScope.launch { prefsRepo.setSalawatVoiceRepeatCount(count) }
+    }
+
+    fun setSalawatStartMode(mode: SalawatStartMode) {
+        viewModelScope.launch { prefsRepo.setSalawatStartMode(mode) }
+    }
+
+    fun setSalawatStartTime(hour: Int, minute: Int) {
+        viewModelScope.launch { prefsRepo.setSalawatStartTime(hour, minute) }
+    }
+
+    fun setSalawatEndTime(hour: Int, minute: Int) {
+        viewModelScope.launch { prefsRepo.setSalawatEndTime(hour, minute) }
+    }
+
+    fun setSalawatPosition(position: TickerPosition) {
+        viewModelScope.launch { prefsRepo.setSalawatPosition(position) }
+    }
+
+    fun upsertSalawatOverride(override: SalawatFormulaOverride) {
+        viewModelScope.launch { prefsRepo.upsertSalawatOverride(override) }
+    }
+
+    fun removeSalawatOverride(id: String) {
+        viewModelScope.launch { prefsRepo.removeSalawatOverride(id) }
+    }
+
+    fun confirmAndCountSalawat() {
+        viewModelScope.launch {
+            prefsRepo.incrementSalawatCount()
+            _showSalawatPopup.value = false
+        }
+    }
+
+    fun dismissSalawatPopup() {
+        _showSalawatPopup.value = false
+    }
+
+    fun previewSalawatVoice(formulaId: String? = null) {
+        val prefs = preferences.value
+        val formula = SalawatCatalog.byId(formulaId ?: prefs.salawatFormulaId, prefs.salawatOverrides)
+        speakSalawatText(formula.textAr, prefs.salawatVolume, prefs.salawatVoiceRepeatCount)
+    }
+
+    fun saveSalawatOfflineAudio(formulaId: String, onComplete: (String) -> Unit) {
+        val prefs = preferences.value
+        val formula = SalawatCatalog.byId(formulaId, prefs.salawatOverrides)
+        val cleanText = formula.textAr.replace("ﷺ", "صلى الله عليه وسلم")
+        val repeated = List(prefs.salawatVoiceRepeatCount.coerceIn(1, 3)) { cleanText }.joinToString(" ، ")
+        audioPlayer.saveOfflineTtsAudio(
+            trackId = "salawat_voice_${formula.id}",
+            titleAr = "صلِّ على النبي ﷺ: ${formula.textAr.take(36)}",
+            reciterOrSourceAr = "ذكر صوتي للصلاة على النبي",
+            categoryAr = "أذكار",
+            textToSpeak = repeated,
+            onComplete = onComplete
+        )
+    }
+
+    private fun speakSalawatText(text: String, volume: Float, repeatCount: Int) {
+        if (!ttsReady) return
+        val spoken = text.replace("ﷺ", "صلى الله عليه وسلم")
+        val params = Bundle().apply {
+            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume.coerceIn(0.1f, 1.0f))
+        }
+        val count = repeatCount.coerceIn(1, 3)
+        for (i in 0 until count) {
+            val mode = if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+            tts?.speak(spoken, mode, params, "salawat_tts_$i")
+        }
+    }
+
+    fun triggerSalawatReminder(sendSystemNotification: Boolean = true) {
+        val prefs = preferences.value
+        val formula = SalawatCatalog.byId(prefs.salawatFormulaId, prefs.salawatOverrides)
+        _showSalawatPopup.value = true
+        if (prefs.salawatSoundEnabled) {
+            speakSalawatText(formula.textAr, prefs.salawatVolume, prefs.salawatVoiceRepeatCount)
+        }
+        if (sendSystemNotification) {
+            AdhanReminderReceiver.showNotification(
+                appContext,
+                "صلِّ على النبي ﷺ",
+                "${formula.textAr}\n${formula.virtueAr}",
+                4001,
+                soundMode = if (prefs.salawatSoundEnabled) AdhanSoundMode.SHORT_TAKBIR else AdhanSoundMode.SILENT,
+                displayStyle = prefs.adhanDisplayStyle
+            )
+        }
+    }
+
+    // Floating Religious Ticker Actions
+    fun setTickerEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setTickerEnabled(enabled) }
+    }
+
+    fun setTickerContentType(type: TickerContentType) {
+        viewModelScope.launch { prefsRepo.setTickerContentType(type) }
+    }
+
+    fun setTickerIntervalSeconds(seconds: Int) {
+        viewModelScope.launch { prefsRepo.setTickerIntervalSeconds(seconds) }
+    }
+
+    fun setTickerPosition(position: TickerPosition) {
+        viewModelScope.launch { prefsRepo.setTickerPosition(position) }
+    }
+
+    fun setTickerShape(shape: TickerShape) {
+        viewModelScope.launch { prefsRepo.setTickerShape(shape) }
+    }
+
+    fun setTickerSize(size: TickerSize) {
+        viewModelScope.launch { prefsRepo.setTickerSize(size) }
+    }
+
+    fun toggleBookmark(id: String, category: String, titleAr: String, subtitleAr: String) {
+        viewModelScope.launch {
+            val exists = bookmarks.value.any { it.id == id }
+            if (exists) {
+                dao.deleteBookmark(id)
+            } else {
+                dao.insertBookmark(BookmarkEntity(id, category, titleAr, subtitleAr))
+            }
+        }
+    }
+
+    fun playSurahAudio(surahNumber: Int) {
+        val reciter = AudioCatalog.reciterById(preferences.value.selectedReciterId)
+        val queue = (1..114).map { AudioCatalog.surahTrack(reciter, it) }
+        val target = queue[surahNumber - 1]
+        audioPlayer.play(target, queue)
+    }
+
+    fun downloadSurahAudio(surahNumber: Int) {
+        val reciter = AudioCatalog.reciterById(preferences.value.selectedReciterId)
+        audioPlayer.downloadForOffline(AudioCatalog.surahTrack(reciter, surahNumber))
+    }
+
+    fun playTrack(track: AudioTrack, queue: List<AudioTrack>) {
+        audioPlayer.play(track, queue)
+    }
+
+    fun downloadTrack(track: AudioTrack) {
+        audioPlayer.downloadForOffline(track)
+    }
+
+    fun deleteDownloaded(entity: DownloadedAudioEntity) {
+        audioPlayer.deleteDownloaded(entity)
+    }
+
+    fun setShowNowPlayingSheet(show: Boolean) {
+        _showNowPlayingSheet.value = show
+    }
+
+    fun markPermissionsPromptShown() {
+        viewModelScope.launch { prefsRepo.setPermissionsPromptShown(true) }
+    }
+
+    fun rescheduleNotifications() {
+        val prefs = preferences.value
+        val sched = computeSchedule(prefs)
+        _prayerSchedule.value = sched
+        runCatching { NotificationScheduler.scheduleAll(appContext, sched, prefs) }
+    }
+
+    fun detectCityFromLocation(): String {
+        val city = AppPermissionHelper.detectNearestCity(appContext)
+            ?: return "تعذر قراءة الموقع حالياً، يمكنك اختيار مدينتك يدوياً من القائمة."
+        viewModelScope.launch {
+            prefsRepo.setCity(city.id, city.defaultMethod.id)
+        }
+        return "تم تحديد أقرب مدينة تلقائياً: ${city.nameAr} (${city.countryAr})"
+    }
+
+    // Mushaf, Tafsir, Word Meanings & PDF Mushaf Actions
+    fun setMushafEdition(mushafId: String) {
+        viewModelScope.launch {
+            prefsRepo.setMushafEdition(mushafId)
+            val openSurahNum = _quranState.value.selectedSurahNumber
+            if (openSurahNum != null) {
+                reloadOpenSurah(openSurahNum, mushafId, preferences.value.selectedTafsirId)
+            }
+        }
+    }
+
+    fun setMushafLayoutStyle(layout: MushafLayoutStyle) {
+        viewModelScope.launch { prefsRepo.setMushafLayoutStyle(layout) }
+    }
+
+    fun setMushafLineHeight(multiplier: Float) {
+        viewModelScope.launch { prefsRepo.setMushafLineHeight(multiplier) }
+    }
+
+    fun setTafsirEdition(tafsirId: String) {
+        viewModelScope.launch {
+            prefsRepo.setTafsirEdition(tafsirId)
+            val openSurahNum = _quranState.value.selectedSurahNumber
+            if (openSurahNum != null) {
+                reloadOpenSurah(openSurahNum, preferences.value.selectedMushafId, tafsirId)
+            }
+        }
+    }
+
+    private suspend fun reloadOpenSurah(surahNumber: Int, mushafId: String, tafsirId: String) {
+        _quranState.update { it.copy(isLoading = true) }
+        when (val result = quranRepo.loadSurahVerses(surahNumber, mushafId, tafsirId)) {
+            is SurahLoadResult.Success -> {
+                _quranState.update {
+                    it.copy(
+                        isLoading = false,
+                        verses = result.verses,
+                        tafsirByAyah = result.tafsirByAyah,
+                        isOfflineCached = result.isFromOfflineCache,
+                        errorAr = null
+                    )
+                }
+            }
+            is SurahLoadResult.Error -> {
+                _quranState.update { it.copy(isLoading = false, errorAr = result.messageAr) }
+            }
+        }
+    }
+
+    fun setShowInlineTafsir(show: Boolean) {
+        viewModelScope.launch { prefsRepo.setShowInlineTafsir(show) }
+    }
+
+    fun setShowWordMeanings(show: Boolean) {
+        viewModelScope.launch { prefsRepo.setShowWordMeanings(show) }
+    }
+
+    fun setWordMeaningsStyle(style: WordMeaningsStyle) {
+        viewModelScope.launch { prefsRepo.setWordMeaningsStyle(style) }
+    }
+
+    fun selectAyahForStudy(ayah: Ayah?) {
+        _quranState.update { it.copy(selectedAyahForStudy = ayah) }
+    }
+
+    fun addPdfMushafFromUri(uri: Uri, onResult: (String) -> Unit) {
+        viewModelScope.launch {
+            runCatching {
+                try {
+                    appContext.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                } catch (_: SecurityException) {
+                    // Temporary URI permission still works for current session
+                }
+
+                val displayName = queryDisplayName(uri)
+                    ?.removeSuffix(".pdf")
+                    ?.removeSuffix(".PDF")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "مصحف PDF مضاف"
+
+                val totalPages = countPdfPages(uri).coerceAtLeast(1)
+                val edition = PdfMushafEdition(
+                    id = "pdf_${System.currentTimeMillis()}",
+                    titleAr = displayName,
+                    uriString = uri.toString(),
+                    totalPages = totalPages
+                )
+                prefsRepo.addPdfMushaf(edition)
+                onResult("تمت إضافة طبعة «$displayName» (${totalPages} صفحة) بنجاح.")
+            }.onFailure {
+                onResult("تعذّر قراءة ملف الـ PDF المختار. تأكد من سلامة الملف.")
+            }
+        }
+    }
+
+    private fun queryDisplayName(uri: Uri): String? {
+        return runCatching {
+            appContext.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (cursor.moveToFirst() && nameIdx >= 0) cursor.getString(nameIdx) else null
+            }
+        }.getOrNull()
+    }
+
+    private fun countPdfPages(uri: Uri): Int {
+        return runCatching {
+            appContext.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                PdfRenderer(pfd).use { renderer ->
+                    renderer.pageCount
+                }
+            } ?: 1
+        }.getOrDefault(1)
+    }
+
+    fun removePdfMushaf(id: String) {
+        viewModelScope.launch {
+            if (_quranState.value.viewingPdfMushafId == id) {
+                _quranState.update { it.copy(viewingPdfMushafId = null) }
+            }
+            prefsRepo.removePdfMushaf(id)
+        }
+    }
+
+    fun openPdfMushaf(id: String) {
+        viewModelScope.launch {
+            prefsRepo.selectActivePdfMushaf(id)
+        }
+        _selectedTab.value = MainTab.QURAN
+        _quranState.update { it.copy(viewingPdfMushafId = id) }
+    }
+
+    fun closePdfMushaf() {
+        _quranState.update { it.copy(viewingPdfMushafId = null) }
+    }
+
+    fun updatePdfMushafPage(id: String, page: Int) {
+        viewModelScope.launch {
+            prefsRepo.updatePdfMushafPage(id, page)
+        }
+    }
+
+    // Custom Adhkar & Per-Dhikr Schedule Actions
+    fun setAdhkarDisplayWhen(mode: AdhkarDisplayWhen) {
+        viewModelScope.launch { prefsRepo.setAdhkarDisplayWhen(mode) }
+    }
+
+    fun setSleepAdhkarNotify(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setSleepAdhkarNotify(enabled) }
+    }
+
+    fun setSleepAdhkarTime(hour: Int, minute: Int) {
+        viewModelScope.launch { prefsRepo.setSleepAdhkarTime(hour, minute) }
+    }
+
+    fun setAfterPrayerAdhkarNotify(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setAfterPrayerAdhkarNotify(enabled) }
+    }
+
+    fun setFeaturedDhikrId(dhikrId: String?) {
+        viewModelScope.launch { prefsRepo.setFeaturedDhikrId(dhikrId) }
+    }
+
+    fun upsertDhikrConfig(config: DhikrOverrideConfig) {
+        viewModelScope.launch { prefsRepo.upsertDhikrConfig(config) }
+    }
+
+    fun deleteCustomDhikr(id: String) {
+        viewModelScope.launch { prefsRepo.deleteCustomDhikr(id) }
+    }
+
+    fun dismissDueDhikrPopup() {
+        _dueDhikrPopup.value = null
+    }
+
+    fun downloadAllTracks(tracks: List<AudioTrack>) {
+        audioPlayer.downloadAll(tracks)
+    }
+
+    fun saveOfflineLectureAudio(
+        trackId: String,
+        titleAr: String,
+        reciterOrSourceAr: String,
+        categoryAr: String,
+        textToSpeak: String,
+        onComplete: (String) -> Unit
+    ) {
+        audioPlayer.saveOfflineTtsAudio(trackId, titleAr, reciterOrSourceAr, categoryAr, textToSpeak, onComplete)
+    }
+
+    fun exportDownloadedToPhone(entity: DownloadedAudioEntity, onResult: (String) -> Unit) {
+        viewModelScope.launch {
+            val msg = audioPlayer.exportToPhoneDownloads(entity)
+            onResult(msg)
+        }
+    }
+
+    // Weather Refresh for Tablet & Android TV Smart Launcher
+    fun refreshWeather(cityId: String = preferences.value.selectedCityId) {
+        val city = IslamicCities.byId(cityId)
+        viewModelScope.launch {
+            _weatherState.update {
+                it.copy(cityId = city.id, cityNameAr = city.nameAr, isLoading = true, errorAr = null)
+            }
+            val result = WeatherService.fetchCityWeather(city)
+            _weatherState.value = result
+        }
+    }
+
+    // Video & MP3 Player Actions
+    fun setMediaSubTab(subTab: Int) {
+        _mediaSubTab.value = subTab.coerceIn(0, 1)
+    }
+
+    fun openMediaPlayer(subTab: Int) {
+        _mediaSubTab.value = subTab.coerceIn(0, 1)
+        _selectedTab.value = MainTab.MEDIA
+    }
+
+    fun selectVideo(item: VideoItem) {
+        // Pause background audio when starting a video stream
+        if (audioPlayer.state.value.isPlaying) {
+            audioPlayer.togglePlayPause()
+        }
+        _activeVideo.value = item
+    }
+
+    fun refreshLiveVideoChannels() {
+        if (_isSyncingChannels.value) return
+        viewModelScope.launch {
+            _isSyncingChannels.value = true
+            runCatching {
+                val resolved = LiveChannelResolver.resolveLiveChannels(MediaCatalog.islamicVideoChannels)
+                _videoChannels.value = resolved
+                val currentId = _activeVideo.value?.id
+                if (currentId != null) {
+                    resolved.firstOrNull { it.id == currentId }?.let { updated ->
+                        if (updated.streamUrl != _activeVideo.value?.streamUrl ||
+                            updated.fallbackUrls != _activeVideo.value?.fallbackUrls
+                        ) {
+                            _activeVideo.value = updated
+                        }
+                    }
+                }
+            }
+            _isSyncingChannels.value = false
+        }
+    }
+
+    fun nextVideoChannel() {
+        val list = _localVideos.value + _videoChannels.value
+        if (list.isEmpty()) return
+        val currentId = _activeVideo.value?.id
+        val idx = list.indexOfFirst { it.id == currentId }
+        val next = list[(idx + 1).mod(list.size)]
+        selectVideo(next)
+    }
+
+    fun prevVideoChannel() {
+        val list = _localVideos.value + _videoChannels.value
+        if (list.isEmpty()) return
+        val currentId = _activeVideo.value?.id
+        val idx = list.indexOfFirst { it.id == currentId }
+        val prev = if (idx <= 0) list.last() else list[idx - 1]
+        selectVideo(prev)
+    }
+
+    fun openLocalVideoUris(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        uris.forEach { uri ->
+            runCatching {
+                appContext.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+        }
+        val added = uris.map { uri ->
+            val name = queryDisplayName(uri)
+                ?.substringBeforeLast('.')
+                ?.takeIf { it.isNotBlank() }
+                ?: "فيديو محلي"
+            VideoItem(
+                id = "local_vid_${uri.toString().hashCode()}",
+                titleAr = name,
+                subtitleAr = "فيديو من الجهاز / الذاكرة الخارجية",
+                sourceAr = "ملف محلي • بدون إنترنت",
+                streamUrl = uri.toString(),
+                isLive = false,
+                isLocalUri = true
+            )
+        }
+        _localVideos.update { existing ->
+            (added + existing).distinctBy { it.streamUrl }
+        }
+        selectVideo(added.first())
+        _mediaSubTab.value = 0
+        _selectedTab.value = MainTab.MEDIA
+    }
+
+    fun addCustomVideoUrl(title: String, url: String) {
+        val cleanUrl = url.trim()
+        if (!cleanUrl.startsWith("https://")) return
+        val item = VideoItem(
+            id = "custom_vid_${cleanUrl.hashCode()}",
+            titleAr = title.trim().ifBlank { "بث فيديو مخصص" },
+            subtitleAr = "رابط بث مباشر HTTPS",
+            sourceAr = "رابط مخصص",
+            streamUrl = cleanUrl,
+            isLive = cleanUrl.contains(".m3u8", ignoreCase = true)
+        )
+        _localVideos.update { existing ->
+            (listOf(item) + existing).distinctBy { it.streamUrl }
+        }
+        selectVideo(item)
+    }
+
+    fun addLocalMp3Uris(uris: List<Uri>, autoPlay: Boolean = true) {
+        if (uris.isEmpty()) return
+        uris.forEach { uri ->
+            runCatching {
+                appContext.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+        }
+        val added = uris.map { uri ->
+            val name = queryDisplayName(uri)
+                ?.substringBeforeLast('.')
+                ?.takeIf { it.isNotBlank() }
+                ?: "مقطع MP3 محلي"
+            AudioTrack(
+                id = "local_mp3_${uri.toString().hashCode()}",
+                titleAr = name,
+                subtitleAr = "ملف MP3 من الهاتف / USB",
+                reciterOrSourceAr = "مشغل MP3 المحلي",
+                category = AudioCategory.LECTURES,
+                streamUrl = uri.toString(),
+                isLiveRadio = false
+            )
+        }
+        val updated = (added + _localMp3Playlist.value).distinctBy { it.streamUrl }
+        _localMp3Playlist.value = updated
+        if (autoPlay) {
+            audioPlayer.play(added.first(), updated)
+        }
+    }
+
+    fun removeLocalMp3(trackId: String) {
+        _localMp3Playlist.update { list -> list.filterNot { it.id == trackId } }
+    }
+
+    fun moveLocalMp3(trackId: String, delta: Int) {
+        _localMp3Playlist.update { list ->
+            val mutable = list.toMutableList()
+            val idx = mutable.indexOfFirst { it.id == trackId }
+            if (idx < 0) return@update list
+            val target = (idx + delta).coerceIn(0, mutable.lastIndex)
+            if (target == idx) return@update list
+            val item = mutable.removeAt(idx)
+            mutable.add(target, item)
+            mutable
+        }
+    }
+
+    // =========================================================================
+    // Quran TV (100% Free Full Experience inspired by Quran Majeed TV)
+    // =========================================================================
+
+    fun openQuranTv() {
+        if (audioPlayer.state.value.isPlaying) {
+            audioPlayer.togglePlayPause()
+        }
+        val current = _quranTvState.value
+        _quranTvState.update { it.copy(isOpen = true, isFullscreen = false) }
+        if (current.verses.isEmpty()) {
+            loadQuranTvSurah(
+                surahNumber = current.surahNumber,
+                targetAyahNumber = 1,
+                autoPlay = true
+            )
+        } else if (!current.isPlaying) {
+            _quranTvState.update { it.copy(isPlaying = true) }
+            playQuranTvCurrentAyah()
+        }
+    }
+
+    fun closeQuranTv() {
+        if (_quranTvState.value.playInBackground && _quranTvState.value.isPlaying) {
+            _quranTvState.update {
+                it.copy(isOpen = false, isFullscreen = false)
+            }
+            showQuranTvBanner("تستمر تلاوة قرآن تي في في الخلفية")
+        } else {
+            releaseQuranTvPlayer()
+            _quranTvState.update {
+                it.copy(isOpen = false, isFullscreen = false, isPlaying = false, isBuffering = false)
+            }
+        }
+    }
+
+    fun stopQuranTvPlayback() {
+        releaseQuranTvPlayer()
+        _quranTvState.update {
+            it.copy(isOpen = false, isFullscreen = false, isPlaying = false, isBuffering = false)
+        }
+    }
+
+    fun setQuranTvPlayInBackground(enabled: Boolean) {
+        _quranTvState.update { it.copy(playInBackground = enabled) }
+        showQuranTvBanner(if (enabled) "تم تفعيل تشغيل قرآن تي في في الخلفية" else "تم إيقاف التشغيل في الخلفية")
+    }
+
+    fun setQuranTvCustomBackdrop(uriString: String?) {
+        _quranTvState.update { it.copy(customBackdropUri = uriString) }
+        showQuranTvBanner(if (uriString != null) "تم تعيين خلفية 8K مخصصة من الجهاز" else "تمت استعادة الخلفيات الافتراضية")
+    }
+
+    fun clearQuranTvCache() {
+        QuranAudioCacheManager.clearCache(appContext)
+        refreshQuranTvCacheStats()
+        showQuranTvBanner("تم إفراغ الذاكرة المؤقتة للتلاوات والخلفيات")
+    }
+
+    fun refreshQuranTvCacheStats() {
+        val count = QuranAudioCacheManager.getCachedFilesCount(appContext)
+        val sizeText = QuranAudioCacheManager.getCacheSizeMb(appContext)
+        _quranTvState.update {
+            it.copy(cachedFilesCount = count, cacheSizeText = sizeText)
+        }
+    }
+
+    fun importCustom8kBackdrop(uri: Uri) {
+        viewModelScope.launch {
+            val savedPath = QuranAudioCacheManager.saveCustomBackdropOffline(appContext, uri)
+            if (savedPath != null) {
+                setQuranTvCustomBackdrop(savedPath)
+                showQuranTvBanner("تم حفظ الخلفية 8K بنجاح للتشغيل بدون إنترنت ⚡")
+            } else {
+                setQuranTvCustomBackdrop(uri.toString())
+            }
+        }
+    }
+
+    fun setQuranTvTab(tabIndex: Int) {
+        _quranTvState.update { it.copy(selectedTab = tabIndex.coerceIn(0, 5)) }
+    }
+
+    fun toggleQuranTvFullscreen() {
+        _quranTvState.update { it.copy(isFullscreen = !it.isFullscreen) }
+    }
+
+    fun toggleQuranTvTafsirOverlay() {
+        _quranTvState.update { it.copy(showTafsirOverlay = !it.showTafsirOverlay) }
+    }
+
+    fun selectQuranTvBackdrop(backdropId: String) {
+        val backdrop = QuranTvCatalog.backdropById(backdropId)
+        _quranTvState.update { it.copy(backdropId = backdrop.id) }
+        viewModelScope.launch { prefsRepo.setQtvBackdropId(backdrop.id) }
+        showQuranTvBanner("الخلفية: ${backdrop.titleAr}")
+    }
+
+    fun setQtvFont(fontId: String) {
+        val opt = QuranTvCatalog.fontById(fontId)
+        _quranTvState.update { it.copy(fontId = opt.id) }
+        viewModelScope.launch { prefsRepo.setQtvFontId(opt.id) }
+        showQuranTvBanner("الخط: ${opt.titleAr}")
+    }
+
+    fun setQtvColor(colorId: String) {
+        val opt = QuranTvCatalog.colorById(colorId)
+        _quranTvState.update { it.copy(colorId = opt.id) }
+        viewModelScope.launch { prefsRepo.setQtvColorId(opt.id) }
+        showQuranTvBanner("اللون: ${opt.titleAr}")
+    }
+
+    fun setQtvFontSize(sizeSp: Float) {
+        val clamped = sizeSp.coerceIn(16f, 48f)
+        _quranTvState.update { it.copy(fontSizeSp = clamped) }
+        viewModelScope.launch { prefsRepo.setQtvFontSizeSp(clamped) }
+    }
+
+    fun setQtvVerseVisible(visible: Boolean) {
+        _quranTvState.update { it.copy(verseVisible = visible) }
+        viewModelScope.launch { prefsRepo.setQtvVerseVisible(visible) }
+    }
+
+    fun setQtvAyahNumberVisible(visible: Boolean) {
+        _quranTvState.update { it.copy(ayahNumberVisible = visible) }
+        viewModelScope.launch { prefsRepo.setQtvAyahNumberVisible(visible) }
+    }
+
+    fun setQtvVerseBoxStyle(style: QuranTvVerseBoxStyle) {
+        _quranTvState.update { it.copy(verseBoxStyle = style) }
+        viewModelScope.launch { prefsRepo.setQtvVerseBoxStyle(style) }
+    }
+
+    fun setQtvAyahDurationSec(sec: Float) {
+        val clamped = sec.coerceIn(2f, 20f)
+        _quranTvState.update { it.copy(ayahDurationSec = clamped) }
+        viewModelScope.launch { prefsRepo.setQtvAyahDurationSec(clamped) }
+    }
+
+    fun setQtvRecitationSpeed(speed: Float) {
+        val clamped = speed.coerceIn(0.6f, 1.8f)
+        _quranTvState.update { it.copy(recitationSpeed = clamped) }
+        viewModelScope.launch { prefsRepo.setQtvRecitationSpeed(clamped) }
+        runCatching {
+            qtvMediaPlayer?.let { mp ->
+                if (mp.isPlaying) {
+                    mp.playbackParams = mp.playbackParams.setSpeed(clamped)
+                }
+            }
+        }
+    }
+
+    fun setQtvTransitionSpeedMs(ms: Int) {
+        val clamped = ms.coerceIn(250, 1600)
+        _quranTvState.update { it.copy(transitionSpeedMs = clamped) }
+        viewModelScope.launch { prefsRepo.setQtvTransitionSpeedMs(clamped) }
+    }
+
+    fun setQtvBackdropMotionSpeed(speed: Float) {
+        val clamped = speed.coerceIn(0f, 2.2f)
+        _quranTvState.update { it.copy(backdropMotionSpeed = clamped) }
+        viewModelScope.launch { prefsRepo.setQtvBackdropMotionSpeed(clamped) }
+    }
+
+    fun setQtvBackdropDim(dim: Float) {
+        val clamped = dim.coerceIn(0.05f, 0.85f)
+        _quranTvState.update { it.copy(backdropDim = clamped) }
+        viewModelScope.launch { prefsRepo.setQtvBackdropDim(clamped) }
+    }
+
+    // Cross-App Page Editing & Ordering Actions
+    fun updatePageLayout(transform: (PageLayoutConfig) -> PageLayoutConfig) {
+        viewModelScope.launch { prefsRepo.updatePageLayout(transform) }
+    }
+
+    fun resetAllPageLayouts() {
+        viewModelScope.launch { prefsRepo.updatePageLayout { PageLayoutConfig() } }
+    }
+
+    fun selectQuranTvReciter(reciterId: String) {
+        val reciter = QuranTvCatalog.reciterById(reciterId)
+        val state = _quranTvState.value
+        val surah = QuranIndex.byNumber(state.surahNumber)
+        _quranTvState.update {
+            it.copy(reciterId = reciter.id, isPlaying = true, isOfflineVisualMode = false)
+        }
+        showQuranTvBanner("${surah.nameAr} • الشيخ ${reciter.nameAr}")
+        if (state.verses.isNotEmpty()) {
+            playQuranTvCurrentAyah()
+        }
+    }
+
+    fun selectQuranTvJuz(juzNumber: Int) {
+        val juz = QuranTvCatalog.juzList.firstOrNull { it.number == juzNumber } ?: return
+        val surah = QuranIndex.byNumber(juz.startSurah)
+        showQuranTvBanner("الجزء ${juz.ordinalAr} • سورة ${surah.nameAr}")
+        loadQuranTvSurah(
+            surahNumber = juz.startSurah,
+            targetAyahNumber = juz.startAyah,
+            autoPlay = true
+        )
+    }
+
+    fun loadQuranTvSurah(
+        surahNumber: Int,
+        targetAyahNumber: Int = 1,
+        autoPlay: Boolean = true
+    ) {
+        val surah = QuranIndex.byNumber(surahNumber)
+        val reciter = QuranTvCatalog.reciterById(_quranTvState.value.reciterId)
+        qtvPlayToken++
+        qtvVisualTimerJob?.cancel()
+        runCatching { qtvMediaPlayer?.stop() }
+
+        _quranTvState.update {
+            it.copy(
+                surahNumber = surah.number,
+                currentAyahIndex = (targetAyahNumber - 1).coerceAtLeast(0),
+                isLoadingVerses = true,
+                errorAr = null
+            )
+        }
+        showQuranTvBanner("سورة ${surah.nameAr} • ${reciter.nameAr}")
+
+        viewModelScope.launch {
+            val prefs = preferences.value
+            when (
+                val res = quranRepo.loadSurahVerses(
+                    surahNumber = surah.number,
+                    mushafEditionId = prefs.selectedMushafId,
+                    tafsirEditionId = prefs.selectedTafsirId
+                )
+            ) {
+                is SurahLoadResult.Success -> {
+                    val idx = res.verses.indexOfFirst { it.numberInSurah == targetAyahNumber }
+                        .takeIf { it >= 0 } ?: 0
+                    _quranTvState.update {
+                        it.copy(
+                            isLoadingVerses = false,
+                            verses = res.verses,
+                            tafsirByAyah = res.tafsirByAyah,
+                            currentAyahIndex = idx,
+                            isPlaying = autoPlay,
+                            errorAr = null
+                        )
+                    }
+                    val canStart = autoPlay && (_quranTvState.value.isOpen || _quranTvState.value.playInBackground)
+                    if (canStart) {
+                        playQuranTvCurrentAyah()
+                    }
+                }
+                is SurahLoadResult.Error -> {
+                    _quranTvState.update {
+                        it.copy(
+                            isLoadingVerses = false,
+                            isPlaying = false,
+                            errorAr = res.messageAr
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun toggleQuranTvPlayPause() {
+        val state = _quranTvState.value
+        if (state.isPlaying) {
+            qtvPlayToken++
+            qtvVisualTimerJob?.cancel()
+            runCatching {
+                if (qtvMediaPlayer?.isPlaying == true) {
+                    qtvMediaPlayer?.pause()
+                }
+            }
+            _quranTvState.update { it.copy(isPlaying = false, isBuffering = false) }
+        } else {
+            if (audioPlayer.state.value.isPlaying) {
+                audioPlayer.togglePlayPause()
+            }
+            _quranTvState.update { it.copy(isPlaying = true) }
+            val mp = qtvMediaPlayer
+            if (mp != null && !state.isOfflineVisualMode && runCatching { mp.duration > 0 }.getOrDefault(false)) {
+                runCatching { mp.start() }.onFailure { playQuranTvCurrentAyah() }
+            } else {
+                playQuranTvCurrentAyah()
+            }
+        }
+    }
+
+    fun scrubQuranTvToAyah(ayahNumber: Int) {
+        val verses = _quranTvState.value.verses
+        if (verses.isEmpty()) return
+        val idx = verses.indexOfFirst { it.numberInSurah == ayahNumber }
+            .takeIf { it >= 0 }
+            ?: (ayahNumber - 1).coerceIn(0, verses.lastIndex)
+        if (idx == _quranTvState.value.currentAyahIndex) return
+        _quranTvState.update { it.copy(currentAyahIndex = idx) }
+        if (_quranTvState.value.isPlaying) {
+            playQuranTvCurrentAyah()
+        }
+    }
+
+    fun nextQuranTvAyah() {
+        advanceQuranTvAyah()
+    }
+
+    fun prevQuranTvAyah() {
+        val state = _quranTvState.value
+        if (state.verses.isEmpty()) return
+        if (state.currentAyahIndex > 0) {
+            _quranTvState.update { it.copy(currentAyahIndex = it.currentAyahIndex - 1) }
+            if (state.isPlaying) playQuranTvCurrentAyah()
+        } else {
+            val prevSurah = if (state.surahNumber > 1) state.surahNumber - 1 else 114
+            loadQuranTvSurah(prevSurah, targetAyahNumber = 1, autoPlay = state.isPlaying)
+        }
+    }
+
+    private fun advanceQuranTvAyah() {
+        val state = _quranTvState.value
+        val canRun = state.isOpen || state.playInBackground
+        if (!canRun || state.verses.isEmpty()) return
+        if (state.currentAyahIndex < state.verses.lastIndex) {
+            _quranTvState.update { it.copy(currentAyahIndex = it.currentAyahIndex + 1) }
+            if (state.isPlaying) {
+                playQuranTvCurrentAyah()
+            }
+        } else {
+            val nextSurah = if (state.surahNumber < 114) state.surahNumber + 1 else 1
+            loadQuranTvSurah(nextSurah, targetAyahNumber = 1, autoPlay = state.isPlaying)
+        }
+    }
+
+    private fun playQuranTvCurrentAyah() {
+        val state = _quranTvState.value
+        val canRun = state.isOpen || state.playInBackground
+        if (!canRun || !state.isPlaying) return
+        val ayah = state.verses.getOrNull(state.currentAyahIndex) ?: return
+        val reciter = QuranTvCatalog.reciterById(state.reciterId)
+        val url = QuranTvCatalog.ayahAudioUrl(reciter, state.surahNumber, ayah.numberInSurah)
+        val token = ++qtvPlayToken
+
+        val cachedFile = QuranAudioCacheManager.getCachedAyahFile(
+            appContext, reciter.everyAyahFolder, state.surahNumber, ayah.numberInSurah
+        )
+        val dataSourcePath = cachedFile?.absolutePath ?: url
+
+        qtvVisualTimerJob?.cancel()
+        releaseQuranTvPlayerInstanceOnly()
+
+        _quranTvState.update {
+            it.copy(
+                isBuffering = cachedFile == null,
+                isAyahCached = cachedFile != null,
+                errorAr = null
+            )
+        }
+
+        // Automatic background download for offline caching & next ayah prefetch
+        if (cachedFile == null) {
+            viewModelScope.launch(Dispatchers.IO) {
+                val saved = QuranAudioCacheManager.cacheAyahAudio(
+                    appContext, reciter.everyAyahFolder, state.surahNumber, ayah.numberInSurah, url
+                )
+                if (saved != null) {
+                    _quranTvState.update {
+                        it.copy(
+                            isAyahCached = true,
+                            cachedFilesCount = QuranAudioCacheManager.getCachedFilesCount(appContext),
+                            cacheSizeText = QuranAudioCacheManager.getCacheSizeMb(appContext)
+                        )
+                    }
+                }
+                // Pre-fetch next Ayah so subsequent playback is instant and offline-ready
+                val nextAyah = state.verses.getOrNull(state.currentAyahIndex + 1)
+                if (nextAyah != null) {
+                    val nextUrl = QuranTvCatalog.ayahAudioUrl(reciter, state.surahNumber, nextAyah.numberInSurah)
+                    QuranAudioCacheManager.cacheAyahAudio(
+                        appContext, reciter.everyAyahFolder, state.surahNumber, nextAyah.numberInSurah, nextUrl
+                    )
+                }
+            }
+        }
+
+        val mp = MediaPlayer()
+        qtvMediaPlayer = mp
+        runCatching {
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .build()
+            )
+            mp.setDataSource(dataSourcePath)
+            mp.setOnPreparedListener { preparedPlayer ->
+                val canPlay = _quranTvState.value.isOpen || _quranTvState.value.playInBackground
+                if (token == qtvPlayToken && _quranTvState.value.isPlaying && canPlay) {
+                    _quranTvState.update { it.copy(isBuffering = false, isOfflineVisualMode = false) }
+                    runCatching {
+                        val spd = _quranTvState.value.recitationSpeed
+                        if (spd != 1.0f) {
+                            preparedPlayer.playbackParams = preparedPlayer.playbackParams.setSpeed(spd)
+                        }
+                        preparedPlayer.start()
+                    }
+                }
+            }
+            mp.setOnCompletionListener {
+                val canPlay = _quranTvState.value.isOpen || _quranTvState.value.playInBackground
+                if (token == qtvPlayToken && _quranTvState.value.isPlaying && canPlay) {
+                    viewModelScope.launch { advanceQuranTvAyah() }
+                }
+            }
+            mp.setOnErrorListener { _, _, _ ->
+                if (token == qtvPlayToken) {
+                    startQuranTvOfflineVisualTimer(token)
+                }
+                true
+            }
+            mp.prepareAsync()
+        }.onFailure {
+            startQuranTvOfflineVisualTimer(token)
+        }
+    }
+
+    private fun startQuranTvOfflineVisualTimer(token: Long) {
+        releaseQuranTvPlayerInstanceOnly()
+        _quranTvState.update {
+            it.copy(
+                isBuffering = false,
+                isOfflineVisualMode = true
+            )
+        }
+        qtvVisualTimerJob?.cancel()
+        qtvVisualTimerJob = viewModelScope.launch {
+            val ms = (_quranTvState.value.ayahDurationSec * 1000L).toLong().coerceIn(2000L, 20000L)
+            delay(ms)
+            val canPlay = _quranTvState.value.isOpen || _quranTvState.value.playInBackground
+            if (token == qtvPlayToken && _quranTvState.value.isPlaying && canPlay) {
+                advanceQuranTvAyah()
+            }
+        }
+    }
+
+    private fun showQuranTvBanner(text: String) {
+        _quranTvState.update { it.copy(statusBannerAr = text) }
+        qtvBannerJob?.cancel()
+        qtvBannerJob = viewModelScope.launch {
+            delay(3200L)
+            _quranTvState.update { it.copy(statusBannerAr = null) }
+        }
+    }
+
+    private fun releaseQuranTvPlayerInstanceOnly() {
+        runCatching {
+            qtvMediaPlayer?.setOnPreparedListener(null)
+            qtvMediaPlayer?.setOnCompletionListener(null)
+            qtvMediaPlayer?.setOnErrorListener(null)
+            qtvMediaPlayer?.reset()
+            qtvMediaPlayer?.release()
+        }
+        qtvMediaPlayer = null
+    }
+
+    private fun releaseQuranTvPlayer() {
+        qtvPlayToken++
+        qtvVisualTimerJob?.cancel()
+        qtvBannerJob?.cancel()
+        releaseQuranTvPlayerInstanceOnly()
+    }
+}
