@@ -20,31 +20,6 @@ val AmiriFontFamily = FontFamily(
     Font(R.font.amiri, FontWeight.Bold)
 )
 
-val ScheherazadeFontFamily = FontFamily(
-    Font(R.font.scheherazade_new, FontWeight.Normal),
-    Font(R.font.scheherazade_new, FontWeight.Bold)
-)
-
-val NotoNaskhFontFamily = FontFamily(
-    Font(R.font.noto_naskh_arabic, FontWeight.Normal),
-    Font(R.font.noto_naskh_arabic, FontWeight.Bold)
-)
-
-val ArefRuqaaFontFamily = FontFamily(
-    Font(R.font.aref_ruqaa, FontWeight.Normal),
-    Font(R.font.aref_ruqaa, FontWeight.Bold)
-)
-
-val ReemKufiFontFamily = FontFamily(
-    Font(R.font.reem_kufi, FontWeight.Normal),
-    Font(R.font.reem_kufi, FontWeight.Bold)
-)
-
-val TajawalFontFamily = FontFamily(
-    Font(R.font.tajawal, FontWeight.Normal),
-    Font(R.font.tajawal, FontWeight.Bold)
-)
-
 val AppTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = CairoFontFamily,

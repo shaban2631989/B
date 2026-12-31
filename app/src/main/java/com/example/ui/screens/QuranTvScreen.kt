@@ -914,6 +914,31 @@ private fun QuranTvAnimatedBackdrop(
                 val w = size.width
                 val h = size.height
                 when (backdrop.effect) {
+                    QuranTvNatureEffect.ANIMATED_WATERFALL_MIST,
+                    QuranTvNatureEffect.ANIMATED_AURORA_BOREALIS,
+                    QuranTvNatureEffect.ANIMATED_DESERT_SANDSTORM,
+                    QuranTvNatureEffect.ANIMATED_SUNRISE_RAYS,
+                    QuranTvNatureEffect.ANIMATED_FALLING_LEAVES -> {
+                        val particleColor = when (backdrop.effect) {
+                            QuranTvNatureEffect.ANIMATED_WATERFALL_MIST -> Color(0xB8E7F7FF)
+                            QuranTvNatureEffect.ANIMATED_AURORA_BOREALIS -> Color(0xB850FFC8)
+                            QuranTvNatureEffect.ANIMATED_DESERT_SANDSTORM -> Color(0xB8E9B35E)
+                            QuranTvNatureEffect.ANIMATED_SUNRISE_RAYS -> Color(0xB8FFD27A)
+                            QuranTvNatureEffect.ANIMATED_FALLING_LEAVES -> Color(0xB8E7A748)
+                            else -> Color.White
+                        }
+                        particles.take(36).forEach { p ->
+                            val progress = (p.y + phase * p.speed * 0.16f) % 1f
+                            val drift = sin(phase + p.phase) * 18f
+                            drawCircle(
+                                color = particleColor.copy(
+                                    alpha = particleColor.alpha * (0.45f + 0.55f * kotlin.math.abs(sin(phase + p.phase)))
+                                ),
+                                radius = 2.8f * p.size,
+                                center = Offset((p.x * w + drift + w) % w, progress * h)
+                            )
+                        }
+                    }
                     QuranTvNatureEffect.ANIMATED_RAIN_FOREST -> {
                         particles.forEach { p ->
                             val py = ((p.y + phase * p.speed * 0.72f) % 1f) * h

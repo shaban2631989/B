@@ -4,12 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.ui.text.font.FontFamily
 import com.example.R
 import com.example.ui.theme.AmiriFontFamily
-import com.example.ui.theme.ArefRuqaaFontFamily
 import com.example.ui.theme.CairoFontFamily
-import com.example.ui.theme.NotoNaskhFontFamily
-import com.example.ui.theme.ReemKufiFontFamily
-import com.example.ui.theme.ScheherazadeFontFamily
-import com.example.ui.theme.TajawalFontFamily
 
 data class QuranTvReciter(
     val id: String,
@@ -145,7 +140,7 @@ object QuranTvCatalog {
         QuranTvBackdrop(
             id = "waterfall_mist",
             titleAr = "شلالات الوادي الأخضر",
-            drawableRes = R.drawable.img_qtv_waterfall_1798755141018,
+            drawableRes = R.drawable.img_qtv_mountains_1798751984084,
             effect = QuranTvNatureEffect.ANIMATED_WATERFALL_MIST,
             isLiveAnimatedLabel = "8K شلال حي",
             category = QuranTvBackdropCategory.WATERFALLS,
@@ -156,7 +151,7 @@ object QuranTvCatalog {
         QuranTvBackdrop(
             id = "aurora_fjords",
             titleAr = "الشفق القطبي الأسطوري",
-            drawableRes = R.drawable.img_qtv_aurora_1798755153954,
+            drawableRes = R.drawable.img_qtv_cosmos_1798751983179,
             effect = QuranTvNatureEffect.ANIMATED_AURORA_BOREALIS,
             isLiveAnimatedLabel = "8K شفق حي",
             category = QuranTvBackdropCategory.AURORA_SNOW,
@@ -167,7 +162,7 @@ object QuranTvCatalog {
         QuranTvBackdrop(
             id = "desert_dunes",
             titleAr = "كثبان الصحراء وهلال الليل",
-            drawableRes = R.drawable.img_qtv_desert_1798755166536,
+            drawableRes = R.drawable.img_qtv_clouds_1798751984668,
             effect = QuranTvNatureEffect.ANIMATED_DESERT_SANDSTORM,
             isLiveAnimatedLabel = "8K رمال ذهبية",
             category = QuranTvBackdropCategory.DESERT_GOLD,
@@ -244,7 +239,7 @@ object QuranTvCatalog {
         QuranTvBackdrop(
             id = "autumn_forest",
             titleAr = "غابات الخريف الذهبية",
-            drawableRes = R.drawable.img_qtv_waterfall_1798755141018,
+            drawableRes = R.drawable.img_qtv_mountains_1798751984084,
             effect = QuranTvNatureEffect.ANIMATED_FALLING_LEAVES,
             isLiveAnimatedLabel = "8K أوراق متساقطة",
             category = QuranTvBackdropCategory.FORESTS,
@@ -288,7 +283,7 @@ object QuranTvCatalog {
         QuranTvBackdrop(
             id = "desert_night",
             titleAr = "سكينة ليل الصحراء الصافية",
-            drawableRes = R.drawable.img_qtv_desert_1798755166536,
+            drawableRes = R.drawable.img_qtv_clouds_1798751984668,
             effect = QuranTvNatureEffect.ANIMATED_STARFIELD_NIGHT,
             isLiveAnimatedLabel = "8K نجوم ليلية",
             category = QuranTvBackdropCategory.DESERT_GOLD,
@@ -299,7 +294,7 @@ object QuranTvCatalog {
         QuranTvBackdrop(
             id = "arctic_glacier",
             titleAr = "شفق القطب والبحيرات الجليدية",
-            drawableRes = R.drawable.img_qtv_aurora_1798755153954,
+            drawableRes = R.drawable.img_qtv_cosmos_1798751983179,
             effect = QuranTvNatureEffect.ANIMATED_SNOW_PEAKS,
             isLiveAnimatedLabel = "8K ثلوج وشفق",
             category = QuranTvBackdropCategory.AURORA_SNOW,
@@ -332,7 +327,7 @@ object QuranTvCatalog {
         QuranTvBackdrop(
             id = "mountains_mist",
             titleAr = "شلال الجبال العالية وضباب الفجر",
-            drawableRes = R.drawable.img_qtv_waterfall_1798755141018,
+            drawableRes = R.drawable.img_qtv_mountains_1798751984084,
             effect = QuranTvNatureEffect.ANIMATED_WATERFALL_MIST,
             isLiveAnimatedLabel = "8K رذاذ وضباب",
             category = QuranTvBackdropCategory.WATERFALLS,
@@ -343,12 +338,7 @@ object QuranTvCatalog {
 
     val fonts: List<QuranTvFontOption> = listOf(
         QuranTvFontOption("amiri", "خط الأميري المصحفي", "بِسْمِ اللَّهِ", AmiriFontFamily),
-        QuranTvFontOption("scheherazade", "خط النسخ القرآني", "بِسْمِ اللَّهِ", ScheherazadeFontFamily),
-        QuranTvFontOption("noto_naskh", "خط النسخ الصافي", "بِسْمِ اللَّهِ", NotoNaskhFontFamily),
-        QuranTvFontOption("aref_ruqaa", "خط الرقعة", "بِسْمِ اللَّهِ", ArefRuqaaFontFamily),
-        QuranTvFontOption("reem_kufi", "خط الكوفي الحديث", "بِسْمِ اللَّهِ", ReemKufiFontFamily),
-        QuranTvFontOption("cairo", "خط القاهرة", "بِسْمِ اللَّهِ", CairoFontFamily),
-        QuranTvFontOption("tajawal", "خط تجوال البسيط", "بِسْمِ اللَّهِ", TajawalFontFamily)
+        QuranTvFontOption("cairo", "خط القاهرة", "بِسْمِ اللَّهِ", CairoFontFamily)
     )
 
     val colors: List<QuranTvColorOption> = listOf(
