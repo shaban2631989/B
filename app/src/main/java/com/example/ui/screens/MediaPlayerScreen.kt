@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddLink
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.LiveTv
@@ -29,11 +30,15 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SmartDisplay
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -90,6 +96,14 @@ fun MediaPlayerScreen(
     onSyncChannels: () -> Unit,
     onPickLocalVideos: (List<Uri>) -> Unit,
     onAddCustomVideoUrl: (String, String) -> Unit,
+    isImportingIptv: Boolean = false,
+    iptvImportStatus: String? = null,
+    onDismissIptvStatus: () -> Unit = {},
+    onImportIptvFile: (Uri, String?) -> Unit = { _, _ -> },
+    onImportIptvUrl: (String, String?) -> Unit = { _, _ -> },
+    onImportIptvRawText: (String, String?) -> Unit = { _, _ -> },
+    onRemoveImportedIptv: (String) -> Unit = {},
+    onClearImportedIptv: () -> Unit = {},
     localMp3Playlist: List<AudioTrack>,
     downloadedAudio: List<DownloadedAudioEntity>,
     playerState: AudioPlayerState,
@@ -116,10 +130,23 @@ fun MediaPlayerScreen(
     onUpdatePageLayout: ((PageLayoutConfig) -> PageLayoutConfig) -> Unit = {},
     onMoveLocalMp3: (String, Int) -> Unit = { _, _ -> }
 ) {
+    var pendingIptvLabel by remember { mutableStateOf("") }
+    var showIptvImportDialog by remember { mutableStateOf(false) }
+
     val videoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
         if (uris.isNotEmpty()) onPickLocalVideos(uris)
+    }
+
+    val iptvFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            onImportIptvFile(uri, pendingIptvLabel.takeIf { it.isNotBlank() })
+            showIptvImportDialog = false
+            pendingIptvLabel = ""
+        }
     }
 
     val mp3PickerLauncher = rememberLauncherForActivityResult(
@@ -259,27 +286,77 @@ fun MediaPlayerScreen(
                 }
 
                 item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { videoPickerLauncher.launch(arrayOf("video/*")) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("pick_local_video_btn")
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(Icons.Rounded.FolderOpen, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("فتح فيديو من الجهاز / USB")
+                            Button(
+                                onClick = { videoPickerLauncher.launch(arrayOf("video/*")) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("pick_local_video_btn")
+                            ) {
+                                Icon(Icons.Rounded.FolderOpen, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("فتح فيديو / USB", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            OutlinedButton(
+                                onClick = { showCustomUrlDialog = true },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Rounded.AddLink, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("إضافة رابط بث", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
-                        OutlinedButton(
-                            onClick = { showCustomUrlDialog = true },
-                            modifier = Modifier.weight(1f)
+
+                        FilledTonalButton(
+                            onClick = { showIptvImportDialog = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("import_iptv_file_btn")
                         ) {
-                            Icon(Icons.Rounded.AddLink, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("إضافة رابط بث")
+                            if (isImportingIptv) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(Modifier.width(8.dp))
+                            } else {
+                                Icon(Icons.Rounded.PlaylistAdd, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text("إضافة ملف قنوات M3U / IPTV (ملف أو رابط)")
+                        }
+
+                        if (!iptvImportStatus.isNullOrBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = iptvImportStatus,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(onClick = onDismissIptvStatus) {
+                                        Icon(
+                                            Icons.Rounded.Close,
+                                            contentDescription = "إغلاق التنبيه",
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -348,12 +425,38 @@ fun MediaPlayerScreen(
                 }
 
                 item {
-                    Text(
-                        text = "القنوات القرآنية والإسلامية (${filteredChannels.size.toArabicDigits()})",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "القنوات القرآنية والإسلامية (${filteredChannels.size.toArabicDigits()})",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (prefs.importedIptvChannels.isNotEmpty()) {
+                            TextButton(
+                                onClick = onClearImportedIptv,
+                                modifier = Modifier.testTag("clear_iptv_channels_btn")
+                            ) {
+                                Icon(
+                                    Icons.Rounded.DeleteOutline,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = "مسح IPTV (${prefs.importedIptvChannels.size.toArabicDigits()})",
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                        }
+                    }
                 }
 
                 val allChannelKeys = orderedChannels.map { it.id }
@@ -369,7 +472,10 @@ fun MediaPlayerScreen(
                         VideoListRow(
                             item = displayItem,
                             isActive = activeVideo?.id == item.id,
-                            onSelect = { onSelectVideo(displayItem) }
+                            onSelect = { onSelectVideo(displayItem) },
+                            onDeleteImported = if (item.isCustomImported) {
+                                { onRemoveImportedIptv(item.id) }
+                            } else null
                         )
                         if (isEditMode) {
                             ReorderItemControlsRow(
@@ -577,12 +683,142 @@ fun MediaPlayerScreen(
         }
     }
 
+    if (showIptvImportDialog) {
+        var importMode by remember { mutableIntStateOf(0) } // 0 = File, 1 = URL, 2 = Raw Text
+        var iptvUrlInput by remember { mutableStateOf("") }
+        var iptvRawText by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showIptvImportDialog = false },
+            title = { Text("إضافة ملف قنوات M3U و IPTV") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            selected = importMode == 0,
+                            onClick = { importMode = 0 },
+                            label = { Text("ملف", maxLines = 1) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("iptv_mode_file")
+                        )
+                        FilterChip(
+                            selected = importMode == 1,
+                            onClick = { importMode = 1 },
+                            label = { Text("رابط", maxLines = 1) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("iptv_mode_url")
+                        )
+                        FilterChip(
+                            selected = importMode == 2,
+                            onClick = { importMode = 2 },
+                            label = { Text("نص M3U", maxLines = 1) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("iptv_mode_text")
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = pendingIptvLabel,
+                        onValueChange = { pendingIptvLabel = it },
+                        label = { Text("اسم المجموعة / القائمة (اختياري)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    when (importMode) {
+                        0 -> {
+                            Text(
+                                text = "يدعم ملفات .m3u و .m3u8 و .iptv و .txt و JSON من ذاكرة الهاتف أو USB.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Button(
+                                onClick = { iptvFileLauncher.launch(arrayOf("*/*")) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("iptv_pick_document_btn")
+                            ) {
+                                Icon(Icons.Rounded.UploadFile, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("اختيار ملف M3U / IPTV من الجهاز")
+                            }
+                        }
+                        1 -> {
+                            OutlinedTextField(
+                                value = iptvUrlInput,
+                                onValueChange = { iptvUrlInput = it },
+                                label = { Text("رابط قائمة القنوات (m3u / iptv)") },
+                                placeholder = { Text("https://example.com/channels.m3u") },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("iptv_url_input")
+                            )
+                        }
+                        else -> {
+                            OutlinedTextField(
+                                value = iptvRawText,
+                                onValueChange = { iptvRawText = it },
+                                label = { Text("ألصق محتوى ملف M3U أو روابط القنوات") },
+                                placeholder = { Text("#EXTM3U\n#EXTINF:-1,اسم القناة\nhttps://...") },
+                                minLines = 4,
+                                maxLines = 7,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("iptv_raw_input")
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (importMode == 1) {
+                    val clean = iptvUrlInput.trim()
+                    Button(
+                        onClick = {
+                            onImportIptvUrl(clean, pendingIptvLabel.takeIf { it.isNotBlank() })
+                            showIptvImportDialog = false
+                            pendingIptvLabel = ""
+                        },
+                        enabled = clean.startsWith("http://", ignoreCase = true) ||
+                            clean.startsWith("https://", ignoreCase = true),
+                        modifier = Modifier.testTag("iptv_confirm_url_btn")
+                    ) {
+                        Text("استيراد")
+                    }
+                } else if (importMode == 2) {
+                    Button(
+                        onClick = {
+                            onImportIptvRawText(iptvRawText, pendingIptvLabel.takeIf { it.isNotBlank() })
+                            showIptvImportDialog = false
+                            pendingIptvLabel = ""
+                        },
+                        enabled = iptvRawText.isNotBlank(),
+                        modifier = Modifier.testTag("iptv_confirm_text_btn")
+                    ) {
+                        Text("إضافة القنوات")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showIptvImportDialog = false }) {
+                    Text("إغلاق")
+                }
+            }
+        )
+    }
+
     if (showCustomUrlDialog) {
         var titleInput by remember { mutableStateOf("") }
         var urlInput by remember { mutableStateOf("https://") }
         AlertDialog(
             onDismissRequest = { showCustomUrlDialog = false },
-            title = { Text("إضافة رابط بث فيديو (HTTPS)") },
+            title = { Text("إضافة رابط بث فيديو (HTTP / HTTPS)") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
@@ -595,26 +831,28 @@ fun MediaPlayerScreen(
                     OutlinedTextField(
                         value = urlInput,
                         onValueChange = { urlInput = it },
-                        label = { Text("رابط الفيديو (m3u8 أو mp4)") },
+                        label = { Text("رابط الفيديو (m3u8 أو mp4 أو ts)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
             },
             confirmButton = {
+                val clean = urlInput.trim()
                 Button(
                     onClick = {
-                        onAddCustomVideoUrl(titleInput, urlInput)
+                        onAddCustomVideoUrl(titleInput, clean)
                         showCustomUrlDialog = false
                     },
-                    enabled = urlInput.trim().startsWith("https://") && urlInput.trim().length > 10
+                    enabled = (clean.startsWith("https://", ignoreCase = true) ||
+                        clean.startsWith("http://", ignoreCase = true)) && clean.length > 10
                 ) {
                     Text("تشغيل")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showCustomUrlDialog = false }) {
-                    Text("إلغاء")
+                    Text("إغلاق")
                 }
             }
         )
@@ -625,7 +863,8 @@ fun MediaPlayerScreen(
 private fun VideoListRow(
     item: VideoItem,
     isActive: Boolean,
-    onSelect: () -> Unit
+    onSelect: () -> Unit,
+    onDeleteImported: (() -> Unit)? = null
 ) {
     FocusAwareCard(
         onClick = onSelect,
@@ -671,6 +910,18 @@ private fun VideoListRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+            if (onDeleteImported != null) {
+                IconButton(
+                    onClick = onDeleteImported,
+                    modifier = Modifier.testTag("delete_iptv_${item.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "حذف القناة المستوردة",
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
             }
             Icon(
                 imageVector = Icons.Rounded.PlayArrow,

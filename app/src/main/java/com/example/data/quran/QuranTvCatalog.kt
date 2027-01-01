@@ -83,7 +83,7 @@ object QuranTvCatalog {
         QuranTvReciter("shuraym", "سعود الشريم", "الحرم المكي • مجاني", "Saood_ash-Shuraym_128kbps", 0xFF00695C),
         QuranTvReciter("muaiqly", "ماهر المعيقلي", "تلاوة خاشعة • مجاني", "MaherAlMuaiqly128kbps", 0xFF1565C0),
         QuranTvReciter("alafasy", "مشاري العفاسي", "الكويت • مجاني", "Alafasy_128kbps", 0xFF2E7D32),
-        QuranTvReciter("ghamdi", "سعد الغامدي", "مرتل عذب • مجاني", "Saad_Al-Ghamdi_128kbps", 0xFF6A1B9A),
+        QuranTvReciter("ghamdi", "سعد الغامدي", "مرتل عذب • مجاني", "Ghamadi_40kbps", 0xFF6A1B9A),
         QuranTvReciter("hudhaify", "علي الحذيفي", "المسجد النبوي • مجاني", "Hudhaify_128kbps", 0xFF4E342E),
         QuranTvReciter("husary", "محمود خليل الحصري", "شيخ المقارئ • مجاني", "Husary_128kbps", 0xFF8D6E63),
         QuranTvReciter("minshawi", "محمد صديق المنشاوي", "تلاوة خاشعة • مجاني", "Minshawy_Murattal_128kbps", 0xFFAD1457),

@@ -13,6 +13,9 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -186,11 +189,21 @@ fun ProVideoPlayerStage(
     var isControlsLocked by remember { mutableStateOf(false) }
     var showAdvancedDrawer by remember { mutableStateOf(true) }
     var showQuickChannelsDrawer by remember { mutableStateOf(true) }
+    var controlsVisible by remember { mutableStateOf(true) }
+    var hideTimeoutSeconds by remember { mutableIntStateOf(5) } // default 5 seconds
     var positionMs by remember(video.id) { mutableLongStateOf(0L) }
     var durationMs by remember(video.id) { mutableLongStateOf(0L) }
     var abStartMs by remember(video.id) { mutableStateOf<Long?>(null) }
     var abEndMs by remember(video.id) { mutableStateOf<Long?>(null) }
     var errorMsg by remember(video.id, candidateIndex, retryNonce) { mutableStateOf<String?>(null) }
+
+    // Auto-hide controls after timeout seconds of inactivity when playing
+    LaunchedEffect(controlsVisible, hideTimeoutSeconds, isPlaying, isControlsLocked) {
+        if (controlsVisible && isPlaying && !isControlsLocked) {
+            delay(hideTimeoutSeconds * 1000L)
+            controlsVisible = false
+        }
+    }
 
     val activeUrl = candidateUrls.getOrElse(candidateIndex) { video.streamUrl }
 
@@ -357,7 +370,9 @@ fun ProVideoPlayerStage(
     @Composable
     fun VideoSurfaceContent(containerModifier: Modifier) {
         Box(
-            modifier = containerModifier.background(Color.Black),
+            modifier = containerModifier
+                .background(Color.Black)
+                .clickable { controlsVisible = !controlsVisible },
             contentAlignment = Alignment.Center
         ) {
             if (isEmbeddedWebActive) {
@@ -907,6 +922,22 @@ fun ProVideoPlayerStage(
                         tag = "video_pick_file_btn"
                     )
                     ProVideoPillButton(
+                        icon = Icons.Rounded.Speed,
+                        label = "إخفاء: ${hideTimeoutSeconds.toArabicDigits()}ث",
+                        active = hideTimeoutSeconds != 5,
+                        onClick = {
+                            hideTimeoutSeconds = when (hideTimeoutSeconds) {
+                                3 -> 5
+                                5 -> 10
+                                10 -> 15
+                                15 -> 30
+                                else -> 3
+                            }
+                            controlsVisible = true
+                        },
+                        tag = "video_hide_timeout_btn"
+                    )
+                    ProVideoPillButton(
                         icon = Icons.Rounded.Tune,
                         label = if (showAdvancedDrawer) "إخفاء الأدوات" else "المزيد",
                         active = showAdvancedDrawer,
@@ -1151,7 +1182,13 @@ fun ProVideoPlayerStage(
                             else Modifier.aspectRatio(aspectMode.ratio)
                         )
                 )
-                VideoProControlDeck(inFullScreen = false)
+                AnimatedVisibility(
+                    visible = controlsVisible || isControlsLocked,
+                    enter = fadeIn(),
+                    exit = fadeOut()
+                ) {
+                    VideoProControlDeck(inFullScreen = false)
+                }
             }
         }
     } else {
@@ -1198,7 +1235,13 @@ fun ProVideoPlayerStage(
                         .fillMaxWidth()
                         .background(Color(0xB8081411))
                 ) {
-                    VideoProControlDeck(inFullScreen = true)
+                    AnimatedVisibility(
+                        visible = controlsVisible || isControlsLocked,
+                        enter = fadeIn(),
+                        exit = fadeOut()
+                    ) {
+                        VideoProControlDeck(inFullScreen = true)
+                    }
                 }
             }
         }

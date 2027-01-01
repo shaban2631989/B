@@ -10,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -69,6 +70,7 @@ import com.example.ui.components.DueDhikrPopupCard
 import com.example.ui.components.MiniAudioPlayerBar
 import com.example.ui.components.NowPlayingBottomSheet
 import com.example.ui.components.PermissionsPromptDialog
+import com.example.ui.components.QuranTvBackgroundMiniBar
 import com.example.ui.components.ReligiousTickerOverlay
 import com.example.ui.components.SalawatReminderPopupCard
 import com.example.ui.screens.AudioLibraryScreen
@@ -129,6 +131,8 @@ fun NoorAlImanApp(viewModel: MainViewModel) {
     val localVideos by viewModel.localVideos.collectAsStateWithLifecycle()
     val videoChannels by viewModel.videoChannels.collectAsStateWithLifecycle()
     val isSyncingChannels by viewModel.isSyncingChannels.collectAsStateWithLifecycle()
+    val isImportingIptv by viewModel.isImportingIptv.collectAsStateWithLifecycle()
+    val iptvImportStatus by viewModel.iptvImportStatus.collectAsStateWithLifecycle()
     val activeVideo by viewModel.activeVideo.collectAsStateWithLifecycle()
     val mediaSubTab by viewModel.mediaSubTab.collectAsStateWithLifecycle()
     val quranTvState by viewModel.quranTvState.collectAsStateWithLifecycle()
@@ -285,12 +289,16 @@ fun NoorAlImanApp(viewModel: MainViewModel) {
                             bookmarks = bookmarks,
                             downloadedAudio = downloadedAudio,
                             downloadProgress = playerState.downloadProgress,
+                            playerState = playerState,
                             onNavigate = viewModel::openLibrarySection,
                             onBack = viewModel::backFromLibrarySection,
                             onOpenSurah = viewModel::openSurah,
                             onToggleBookmark = viewModel::toggleBookmark,
                             onIncrementTasbih = viewModel::incrementTasbih,
                             onPlayTrack = viewModel::playTrack,
+                            onToggleAudioPlayPause = viewModel.audioPlayer::togglePlayPause,
+                            onSkipNextAudio = viewModel.audioPlayer::skipNext,
+                            onSkipPrevAudio = viewModel.audioPlayer::skipPrevious,
                             onDownloadTrack = viewModel::downloadTrack,
                             onDownloadAllTracks = viewModel::downloadAllTracks,
                             onSaveOfflineLectureAudio = viewModel::saveOfflineLectureAudio,
@@ -298,6 +306,7 @@ fun NoorAlImanApp(viewModel: MainViewModel) {
                             onDeleteDownloaded = viewModel::deleteDownloaded,
                             onSelectReciter = viewModel::selectReciter,
                             onSelectCity = viewModel::selectCity,
+                            onSaveCustomMapLocation = viewModel::setCustomMapLocation,
                             onSelectMethod = viewModel::selectMethod,
                             onSetSinglePrayerNotify = viewModel::setSinglePrayerNotify,
                             onSelectMuezzin = viewModel::selectMuezzin,
@@ -331,6 +340,14 @@ fun NoorAlImanApp(viewModel: MainViewModel) {
                             onSyncChannels = viewModel::refreshLiveVideoChannels,
                             onPickLocalVideos = viewModel::openLocalVideoUris,
                             onAddCustomVideoUrl = viewModel::addCustomVideoUrl,
+                            isImportingIptv = isImportingIptv,
+                            iptvImportStatus = iptvImportStatus,
+                            onDismissIptvStatus = viewModel::clearIptvImportStatus,
+                            onImportIptvFile = viewModel::importIptvFromUri,
+                            onImportIptvUrl = viewModel::importIptvFromUrl,
+                            onImportIptvRawText = viewModel::importIptvFromRawText,
+                            onRemoveImportedIptv = viewModel::removeImportedIptvChannel,
+                            onClearImportedIptv = viewModel::clearImportedIptvChannels,
                             localMp3Playlist = localMp3Playlist,
                             downloadedAudio = downloadedAudio,
                             playerState = playerState,
@@ -364,6 +381,7 @@ fun NoorAlImanApp(viewModel: MainViewModel) {
                             onSetReadingTheme = viewModel::setReadingTheme,
                             onAdjustFontSize = viewModel::adjustFontSize,
                             onSelectCity = viewModel::selectCity,
+                            onSaveCustomMapLocation = viewModel::setCustomMapLocation,
                             onSelectReciter = viewModel::selectReciter,
                             onSetPrayerNotificationsEnabled = viewModel::setPrayerNotificationsEnabled,
                             onSetSinglePrayerNotify = viewModel::setSinglePrayerNotify,
@@ -376,6 +394,7 @@ fun NoorAlImanApp(viewModel: MainViewModel) {
                             onSetAdhkarTime = viewModel::setAdhkarTime,
                             onSetSalawatEnabled = viewModel::setSalawatEnabled,
                             onSetSalawatFormula = viewModel::setSalawatFormula,
+                            onSetSalawatVoice = viewModel::setSalawatVoice,
                             onSetSalawatInterval = viewModel::setSalawatInterval,
                             onSetSalawatSound = viewModel::setSalawatSoundEnabled,
                             onSetSalawatVolume = viewModel::setSalawatVolume,
@@ -480,14 +499,8 @@ fun NoorAlImanApp(viewModel: MainViewModel) {
                         }
                     }
 
-                    // Persistent Floating Mini-Player with direct MP3 & Video Player controls
-                    MiniAudioPlayerBar(
-                        playerState = playerState,
-                        onTogglePlayPause = viewModel.audioPlayer::togglePlayPause,
-                        onClose = viewModel.audioPlayer::stop,
-                        onExpand = { viewModel.setShowNowPlayingSheet(true) },
-                        onOpenVideoPlayer = { viewModel.openMediaPlayer(0) },
-                        onOpenMp3Player = { viewModel.openMediaPlayer(1) },
+                    // Persistent Floating Mini-Players (Quran TV background + Audio)
+                    Column(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .then(
@@ -495,7 +508,29 @@ fun NoorAlImanApp(viewModel: MainViewModel) {
                                 else Modifier
                             )
                             .padding(bottom = 4.dp)
-                    )
+                    ) {
+                        AnimatedVisibility(
+                            visible = !quranTvState.isOpen && quranTvState.isBackgroundActive,
+                            enter = fadeIn(),
+                            exit = fadeOut()
+                        ) {
+                            QuranTvBackgroundMiniBar(
+                                state = quranTvState,
+                                onOpen = viewModel::openQuranTv,
+                                onTogglePlayPause = viewModel::toggleQuranTvPlayPause,
+                                onNext = viewModel::nextQuranTvAyah,
+                                onStop = viewModel::stopQuranTvPlayback
+                            )
+                        }
+                        MiniAudioPlayerBar(
+                            playerState = playerState,
+                            onTogglePlayPause = viewModel.audioPlayer::togglePlayPause,
+                            onClose = viewModel.audioPlayer::stop,
+                            onExpand = { viewModel.setShowNowPlayingSheet(true) },
+                            onOpenVideoPlayer = { viewModel.openMediaPlayer(0) },
+                            onOpenMp3Player = { viewModel.openMediaPlayer(1) }
+                        )
+                    }
                 }
             }
         }
@@ -566,7 +601,13 @@ fun NoorAlImanApp(viewModel: MainViewModel) {
             onSetRecitationSpeed = viewModel::setQtvRecitationSpeed,
             onSetTransitionSpeedMs = viewModel::setQtvTransitionSpeedMs,
             onSetBackdropMotionSpeed = viewModel::setQtvBackdropMotionSpeed,
-            onSetBackdropDim = viewModel::setQtvBackdropDim
+            onSetBackdropDim = viewModel::setQtvBackdropDim,
+            onSetPlayInBackground = viewModel::setQuranTvPlayInBackground,
+            onStopPlayback = viewModel::stopQuranTvPlayback,
+            onImportCustomBackdrop = viewModel::importCustom8kBackdrop,
+            onClearCustomBackdrop = { viewModel.setQuranTvCustomBackdrop(null) },
+            onClearCache = viewModel::clearQuranTvCache,
+            onRefreshCacheStats = viewModel::refreshQuranTvCacheStats
         )
     }
 }

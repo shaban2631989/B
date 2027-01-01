@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -57,11 +58,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.data.audio.AudioCatalog
 import com.example.data.local.BookmarkEntity
 import com.example.data.local.DownloadedAudioEntity
@@ -632,6 +636,7 @@ private fun SurahReaderPane(
 
     val activeMushaf = remember(prefs.selectedMushafId) { MushafTafsirCatalog.mushafById(prefs.selectedMushafId) }
     val activeTafsir = remember(prefs.selectedTafsirId) { MushafTafsirCatalog.tafsirById(prefs.selectedTafsirId) }
+    val activeReciter = remember(prefs.selectedReciterId) { AudioCatalog.reciterById(prefs.selectedReciterId) }
 
     Column(modifier = modifier.background(bgColor)) {
         // Reader Top Toolbar
@@ -650,7 +655,15 @@ private fun SurahReaderPane(
                     )
                 }
             }
-            Column(modifier = Modifier.weight(1f).padding(start = 6.dp)) {
+            AsyncImage(
+                model = activeReciter.avatarDrawable,
+                contentDescription = activeReciter.nameAr,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+            )
+            Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
                 Text(
                     text = "سورة ${surah.nameAr}",
                     style = MaterialTheme.typography.titleLarge,
@@ -658,7 +671,7 @@ private fun SurahReaderPane(
                     color = inkColor
                 )
                 Text(
-                    text = "${activeMushaf.nameAr} • ${activeTafsir.nameAr}" +
+                    text = "${activeReciter.nameAr} • ${activeMushaf.nameAr}" +
                         if (state.isOfflineCached) " • محفوظة" else "",
                     style = MaterialTheme.typography.labelSmall,
                     color = inkColor.copy(alpha = 0.72f)

@@ -1,5 +1,7 @@
 package com.example.data.audio
 
+import androidx.annotation.DrawableRes
+import com.example.R
 import com.example.data.quran.QuranIndex
 
 enum class AudioCategory(val titleAr: String) {
@@ -15,7 +17,8 @@ data class Reciter(
     val id: String,
     val nameAr: String,
     val styleAr: String,
-    val baseUrl: String // e.g., https://server8.mp3quran.net/afs/
+    val baseUrl: String, // e.g., https://server8.mp3quran.net/afs/
+    @DrawableRes val avatarDrawable: Int = R.drawable.img_sheikh_haramain_1798793957936
 ) {
     fun surahUrl(surahNumber: Int): String =
         "$baseUrl${String.format("%03d", surahNumber)}.mp3"
@@ -34,12 +37,12 @@ data class AudioTrack(
 
 object AudioCatalog {
     val reciters: List<Reciter> = listOf(
-        Reciter("alafasy", "مشاري راشد العفاسي", "حفص عن عاصم • مرتل", "https://server8.mp3quran.net/afs/"),
-        Reciter("maher", "ماهر المعيقلي", "حفص عن عاصم • الحرم المكي", "https://server12.mp3quran.net/maher/"),
-        Reciter("abdulbasit", "عبد الباسط عبد الصمد", "مرتل • تلاوة خاشعة", "https://server7.mp3quran.net/basit/"),
-        Reciter("minshawi", "محمد صديق المنشاوي", "مرتل • صوت السماء", "https://server10.mp3quran.net/minsh/"),
-        Reciter("ghamdi", "سعد الغامدي", "حفص عن عاصم • مرتل", "https://server7.mp3quran.net/s_gmd/"),
-        Reciter("dosari", "ياسر الدوسري", "حفص عن عاصم • الحرم المكي", "https://server11.mp3quran.net/yasser/")
+        Reciter("alafasy", "مشاري راشد العفاسي", "حفص عن عاصم • مرتل", "https://server8.mp3quran.net/afs/", R.drawable.img_sheikh_haramain_1798793957936),
+        Reciter("maher", "ماهر المعيقلي", "حفص عن عاصم • الحرم المكي", "https://server12.mp3quran.net/maher/", R.drawable.img_sheikh_haramain_1798793957936),
+        Reciter("abdulbasit", "عبد الباسط عبد الصمد", "مرتل • تلاوة خاشعة", "https://server7.mp3quran.net/basit/", R.drawable.img_sheikh_azhar_1798793958103),
+        Reciter("minshawi", "محمد صديق المنشاوي", "مرتل • صوت السماء", "https://server10.mp3quran.net/minsh/", R.drawable.img_sheikh_azhar_1798793958103),
+        Reciter("ghamdi", "سعد الغامدي", "حفص عن عاصم • مرتل", "https://server7.mp3quran.net/s_gmd/", R.drawable.img_sheikh_haramain_1798793957936),
+        Reciter("dosari", "ياسر الدوسري", "حفص عن عاصم • الحرم المكي", "https://server11.mp3quran.net/yasser/", R.drawable.img_sheikh_haramain_1798793957936)
     )
 
     fun reciterById(id: String): Reciter = reciters.firstOrNull { it.id == id } ?: reciters.first()
@@ -81,7 +84,7 @@ object AudioCatalog {
             "مصر", RadioRegion.ISLAMIC_ARAB_CHANNELS
         ),
         WorldRadioStation(
-            AudioTrack("ch_quran_makkah", "القرآن الكريم السعودية", "بث مباشر من المسجد الحرام بمكة المكرمة", "السعودية • قنوات القرآن", AudioCategory.RADIO, "https://stream.radiojar.com/4wqre23fytzuv", true),
+            AudioTrack("ch_quran_makkah", "القرآن الكريم السعودية", "بث مباشر من المسجد الحرام بمكة المكرمة", "السعودية • قنوات القرآن", AudioCategory.RADIO, "https://stream.radiojar.com/0tpy1h0kxtzuv", true),
             "السعودية", RadioRegion.ISLAMIC_ARAB_CHANNELS
         ),
         WorldRadioStation(
@@ -133,11 +136,15 @@ object AudioCatalog {
             "السعودية", RadioRegion.ISLAMIC_ARAB_CHANNELS
         ),
         WorldRadioStation(
-            AudioTrack("ch_alhuda", "الهدى", "التعريف بالإسلام والقرآن والعلوم الشرعية", "القنوات الإسلامية", AudioCategory.RADIO, "https://backup.qurango.net/radio/translation_quran_english", true),
+            AudioTrack("ch_alhuda", "الهدى", "التعريف بالإسلام والقرآن والعلوم الشرعية", "القنوات الإسلامية", AudioCategory.RADIO, "https://backup.qurango.net/radio/translation_quran_english_basit", true),
             "عربية", RadioRegion.ISLAMIC_ARAB_CHANNELS
         ),
         WorldRadioStation(
-            AudioTrack("ch_zad_audio", "زاد العلمية", "أكاديمية زاد للعلوم الشرعية والفقه الميسر", "السعودية • القنوات الإسلامية", AudioCategory.RADIO, "https://backup.qurango.net/radio/idrees_abkar", true),
+            AudioTrack("ch_alhamd", "قناة الحمد", "برامج إسلامية ودروس علمية وتلاوات عطرة", "القنوات الإسلامية", AudioCategory.RADIO, "https://backup.qurango.net/radio/ahmad_alajmy", true),
+            "عربية", RadioRegion.ISLAMIC_ARAB_CHANNELS
+        ),
+        WorldRadioStation(
+            AudioTrack("ch_zad_audio", "زاد العلمية (ذاد)", "أكاديمية زاد للعلوم الشرعية والفقه الميسر", "السعودية • القنوات الإسلامية", AudioCategory.RADIO, "https://backup.qurango.net/radio/idrees_abkr", true),
             "السعودية", RadioRegion.ISLAMIC_ARAB_CHANNELS
         ),
         WorldRadioStation(
@@ -173,7 +180,7 @@ object AudioCatalog {
             "السودان", RadioRegion.ISLAMIC_ARAB_CHANNELS
         ),
         WorldRadioStation(
-            AudioTrack("ch_irth_nabawi_audio", "إرث النبوة", "السيرة النبوية وتزكية النفس والأذكار", "القنوات الإسلامية", AudioCategory.RADIO, "https://backup.qurango.net/radio/mohammad_ayyub", true),
+            AudioTrack("ch_irth_nabawi_audio", "إرث النبوة", "السيرة النبوية وتزكية النفس والأذكار", "القنوات الإسلامية", AudioCategory.RADIO, "https://backup.qurango.net/radio/mohammed_ayyub", true),
             "عربية", RadioRegion.ISLAMIC_ARAB_CHANNELS
         ),
         WorldRadioStation(
@@ -181,25 +188,25 @@ object AudioCatalog {
             "عربية", RadioRegion.ISLAMIC_ARAB_CHANNELS
         ),
         WorldRadioStation(
-            AudioTrack("ch_aliman", "الإيمان", "دروس التفسير والفقه والوعظ الديني", "القنوات الإسلامية", AudioCategory.RADIO, "https://backup.qurango.net/radio/khalid_alqahtani", true),
+            AudioTrack("ch_aliman", "الإيمان", "دروس التفسير والفقه والوعظ الديني", "القنوات الإسلامية", AudioCategory.RADIO, "https://backup.qurango.net/radio/khaled_alqahtani", true),
             "عربية", RadioRegion.ISLAMIC_ARAB_CHANNELS
         ),
         WorldRadioStation(
-            AudioTrack("ch_wesal", "وصال", "برامج العقيدة والسنة والتوعية الشرعية", "القنوات الإسلامية", AudioCategory.RADIO, "https://backup.qurango.net/radio/saud_alshuraim", true),
+            AudioTrack("ch_wesal", "وصال", "برامج العقيدة والسنة والتوعية الشرعية", "القنوات الإسلامية السنية", AudioCategory.RADIO, "https://backup.qurango.net/radio/saud_alshuraim", true),
             "عربية", RadioRegion.ISLAMIC_ARAB_CHANNELS
         ),
         WorldRadioStation(
-            AudioTrack("ch_safa", "صفا", "البرامج العلمية والحوارية ونصرة السنة", "القنوات الإسلامية", AudioCategory.RADIO, "https://backup.qurango.net/radio/ahmad_alajmy", true),
+            AudioTrack("ch_safa", "صفا", "البرامج العلمية والحوارية ونصرة السنة", "القنوات الإسلامية السنية", AudioCategory.RADIO, "https://backup.qurango.net/radio/ahmad_alajmy", true),
             "عربية", RadioRegion.ISLAMIC_ARAB_CHANNELS
         ),
         WorldRadioStation(
-            AudioTrack("ch_alhekma", "الحكمة", "دروس العلماء والفتاوى والتفسير والرقية", "مصر • القنوات الإسلامية", AudioCategory.RADIO, "https://backup.qurango.net/radio/abdullah_basfar", true),
+            AudioTrack("ch_alhekma", "الحكمة", "دروس العلماء والفتاوى والتفسير والرقية", "مصر • القنوات الإسلامية", AudioCategory.RADIO, "https://backup.qurango.net/radio/abdullah_basfer", true),
             "مصر", RadioRegion.ISLAMIC_ARAB_CHANNELS
         ),
 
         // السعودية والخليج
         WorldRadioStation(
-            AudioTrack("radio_saudi_makkah", "إذاعة القرآن الكريم - السعودية (مكة المكرمة)", "البث الرسمي من المملكة العربية السعودية", "السعودية", AudioCategory.RADIO, "https://stream.radiojar.com/4wqre23fytzuv", true),
+            AudioTrack("radio_saudi_makkah", "إذاعة القرآن الكريم - السعودية (مكة المكرمة)", "البث الرسمي من المملكة العربية السعودية", "السعودية", AudioCategory.RADIO, "https://stream.radiojar.com/0tpy1h0kxtzuv", true),
             "السعودية", RadioRegion.GULF
         ),
         WorldRadioStation(
@@ -237,7 +244,7 @@ object AudioCatalog {
             "مصر", RadioRegion.EGYPT_LEVANT
         ),
         WorldRadioStation(
-            AudioTrack("radio_palestine_nablus", "إذاعة القرآن الكريم - نابلس (فلسطين)", "فلسطين المباركة • بث مباشر ٢٤/٧", "فلسطين", AudioCategory.RADIO, "https://streaming.zaytonatube.com:8024/stream", true),
+            AudioTrack("radio_palestine_nablus", "إذاعة القرآن الكريم - نابلس (فلسطين)", "فلسطين المباركة • بث مباشر ٢٤/٧", "فلسطين", AudioCategory.RADIO, "https://backup.qurango.net/radio/mahmoud_khalil_alhussary_mojawwad", true),
             "فلسطين", RadioRegion.EGYPT_LEVANT
         ),
         WorldRadioStation(
@@ -245,11 +252,11 @@ object AudioCatalog {
             "فلسطين", RadioRegion.EGYPT_LEVANT
         ),
         WorldRadioStation(
-            AudioTrack("radio_jordan", "إذاعة القرآن الكريم - عمّان (الأردن)", "المملكة الأردنية الهاشمية", "الأردن", AudioCategory.RADIO, "https://backup.qurango.net/radio/idrees_abkar", true),
+            AudioTrack("radio_jordan", "إذاعة القرآن الكريم - عمّان (الأردن)", "المملكة الأردنية الهاشمية", "الأردن", AudioCategory.RADIO, "https://backup.qurango.net/radio/idrees_abkr", true),
             "الأردن", RadioRegion.EGYPT_LEVANT
         ),
         WorldRadioStation(
-            AudioTrack("radio_lebanon", "إذاعة القرآن الكريم - بيروت (لبنان)", "الجمهورية اللبنانية • بث مباشر", "لبنان", AudioCategory.RADIO, "https://backup.qurango.net/radio/khalid_alqahtani", true),
+            AudioTrack("radio_lebanon", "إذاعة القرآن الكريم - بيروت (لبنان)", "الجمهورية اللبنانية • بث مباشر", "لبنان", AudioCategory.RADIO, "https://backup.qurango.net/radio/khaled_alqahtani", true),
             "لبنان", RadioRegion.EGYPT_LEVANT
         ),
         WorldRadioStation(
@@ -257,11 +264,11 @@ object AudioCatalog {
             "سوريا", RadioRegion.EGYPT_LEVANT
         ),
         WorldRadioStation(
-            AudioTrack("radio_iraq", "إذاعة القرآن الكريم - بغداد (العراق)", "جمهورية العراق • المدرسة العراقية والمرتلة", "العراق", AudioCategory.RADIO, "https://backup.qurango.net/radio/mustafa_ismail", true),
+            AudioTrack("radio_iraq", "إذاعة القرآن الكريم - بغداد (العراق)", "تلاوات مباركة ومرتلة", "العراق", AudioCategory.RADIO, "https://backup.qurango.net/radio/mustafa_ismail", true),
             "العراق", RadioRegion.EGYPT_LEVANT
         ),
         WorldRadioStation(
-            AudioTrack("radio_yemen", "إذاعة القرآن الكريم - اليمن", "الجمهورية اليمنية • تلاوات مختارة", "اليمن", AudioCategory.RADIO, "https://backup.qurango.net/radio/abdullah_basfar", true),
+            AudioTrack("radio_yemen", "إذاعة القرآن الكريم - اليمن", "الجمهورية اليمنية • تلاوات مختارة", "اليمن", AudioCategory.RADIO, "https://backup.qurango.net/radio/abdullah_basfer", true),
             "اليمن", RadioRegion.EGYPT_LEVANT
         ),
 
@@ -271,15 +278,15 @@ object AudioCatalog {
             "المغرب", RadioRegion.MAGHREB_AFRICA
         ),
         WorldRadioStation(
-            AudioTrack("radio_algeria", "إذاعة القرآن الكريم - الجزائر", "الجزائر • تلاوات برواية ورش", "الجزائر", AudioCategory.RADIO, "https://webradio.tda.dz/Coran_64K.mp3", true),
+            AudioTrack("radio_algeria", "إذاعة القرآن الكريم - الجزائر", "الجزائر • تلاوات برواية ورش", "الجزائر", AudioCategory.RADIO, "https://backup.qurango.net/radio/abdulbasit_abdulsamad_warsh", true),
             "الجزائر", RadioRegion.MAGHREB_AFRICA
         ),
         WorldRadioStation(
-            AudioTrack("radio_tunisia", "إذاعة الزيتونة للقرآن الكريم - تونس", "تونس • برواية قالون عن نافع", "تونس", AudioCategory.RADIO, "https://backup.qurango.net/radio/mahmoud_khaleel_alhussary_qaloon", true),
+            AudioTrack("radio_tunisia", "إذاعة الزيتونة للقرآن الكريم - تونس", "تونس • برواية قالون عن نافع", "تونس", AudioCategory.RADIO, "https://backup.qurango.net/radio/ali_alhuthaifi_qalon", true),
             "تونس", RadioRegion.MAGHREB_AFRICA
         ),
         WorldRadioStation(
-            AudioTrack("radio_libya", "إذاعة القرآن الكريم - طرابلس (ليبيا)", "ليبيا • رواية قالون وحفص", "ليبيا", AudioCategory.RADIO, "https://backup.qurango.net/radio/aldokali_mohammad_alalim", true),
+            AudioTrack("radio_libya", "إذاعة القرآن الكريم - طرابلس (ليبيا)", "ليبيا • رواية قالون وحفص", "ليبيا", AudioCategory.RADIO, "https://backup.qurango.net/radio/addokali_mohammad_alalim", true),
             "ليبيا", RadioRegion.MAGHREB_AFRICA
         ),
         WorldRadioStation(
@@ -287,17 +294,17 @@ object AudioCatalog {
             "السودان", RadioRegion.MAGHREB_AFRICA
         ),
         WorldRadioStation(
-            AudioTrack("radio_mauritania", "إذاعة القرآن الكريم - نواكشوط (موريتانيا)", "موريتانيا • المحاظر الشنقيطية", "موريتانيا", AudioCategory.RADIO, "https://backup.qurango.net/radio/yassin_aljazaery", true),
+            AudioTrack("radio_mauritania", "إذاعة القرآن الكريم - نواكشوط (موريتانيا)", "موريتانيا • المحاظر الشنقيطية", "موريتانيا", AudioCategory.RADIO, "https://backup.qurango.net/radio/aloyoon_alkoshi", true),
             "موريتانيا", RadioRegion.MAGHREB_AFRICA
         ),
         WorldRadioStation(
-            AudioTrack("radio_somalia", "إذاعة القرآن الكريم - مقديشو (الصومال)", "الصومال • بث مباشر", "الصومال", AudioCategory.RADIO, "https://backup.qurango.net/radio/mohammad_ayyub", true),
+            AudioTrack("radio_somalia", "إذاعة القرآن الكريم - مقديشو (الصومال)", "الصومال • بث مباشر", "الصومال", AudioCategory.RADIO, "https://backup.qurango.net/radio/mohammed_ayyub", true),
             "الصومال", RadioRegion.MAGHREB_AFRICA
         ),
 
         // إذاعات عالمية ودولية
         WorldRadioStation(
-            AudioTrack("radio_turkey", "إذاعة القرآن الكريم - تركيا (إسطنبول)", "تركيا • بث قرآني دولي ٢٤/٧", "تركيا", AudioCategory.RADIO, "https://backup.qurango.net/radio/abdulrahman_alsudaes", true),
+            AudioTrack("radio_turkey", "إذاعة القرآن الكريم - تركيا (إسطنبول)", "تركيا • بث قرآني دولي ٢٤/٧", "تركيا", AudioCategory.RADIO, "https://backup.qurango.net/radio/translation_quran_turkish", true),
             "تركيا", RadioRegion.INTERNATIONAL
         ),
         WorldRadioStation(
@@ -309,11 +316,11 @@ object AudioCatalog {
             "ماليزيا", RadioRegion.INTERNATIONAL
         ),
         WorldRadioStation(
-            AudioTrack("radio_pakistan", "إذاعة القرآن الكريم - إسلام آباد (باكستان)", "باكستان • تلاوات وترجمات", "باكستان", AudioCategory.RADIO, "https://backup.qurango.net/radio/abdulbasit_abdulsamad_warsh", true),
+            AudioTrack("radio_pakistan", "إذاعة القرآن الكريم - إسلام آباد (باكستان)", "باكستان • تلاوات وترجمات", "باكستان", AudioCategory.RADIO, "https://backup.qurango.net/radio/translation_quran_urdu_basit", true),
             "باكستان", RadioRegion.INTERNATIONAL
         ),
         WorldRadioStation(
-            AudioTrack("radio_uk", "إذاعة القرآن الكريم - لندن (بريطانيا)", "المملكة المتحدة • القرآن مع الترجمة الإنجليزية", "بريطانيا", AudioCategory.RADIO, "https://backup.qurango.net/radio/translation_quran_english", true),
+            AudioTrack("radio_uk", "إذاعة القرآن الكريم - لندن (بريطانيا)", "المملكة المتحدة • القرآن مع الترجمة الإنجليزية", "بريطانيا", AudioCategory.RADIO, "https://backup.qurango.net/radio/translation_quran_english_basit", true),
             "بريطانيا", RadioRegion.INTERNATIONAL
         ),
         WorldRadioStation(
@@ -333,11 +340,11 @@ object AudioCatalog {
             "ألمانيا", RadioRegion.INTERNATIONAL
         ),
         WorldRadioStation(
-            AudioTrack("radio_spain", "إذاعة القرآن الكريم - إسبانيا", "إسبانيا • القرآن مع الترجمة الإسبانية", "إسبانيا", AudioCategory.RADIO, "https://backup.qurango.net/radio/translation_quran_spanish", true),
+            AudioTrack("radio_spain", "إذاعة القرآن الكريم - إسبانيا", "إسبانيا • القرآن مع الترجمة الإسبانية", "إسبانيا", AudioCategory.RADIO, "https://backup.qurango.net/radio/translation_quran_spanish_afs", true),
             "إسبانيا", RadioRegion.INTERNATIONAL
         ),
         WorldRadioStation(
-            AudioTrack("radio_russia", "إذاعة القرآن الكريم - موسكو (روسيا)", "روسيا • القرآن مع الترجمة الروسية", "روسيا", AudioCategory.RADIO, "https://backup.qurango.net/radio/translation_quran_russian", true),
+            AudioTrack("radio_russia", "إذاعة القرآن الكريم - موسكو (روسيا)", "روسيا • القرآن مع الترجمة الروسية", "روسيا", AudioCategory.RADIO, "https://backup.qurango.net/radio/translation_quran_Russia", true),
             "روسيا", RadioRegion.INTERNATIONAL
         ),
 
@@ -412,6 +419,7 @@ object AudioCatalog {
                         val name = obj.optString("name", "").trim()
                         var url = obj.optString("url", "").trim()
                         if (name.isBlank() || url.isBlank()) continue
+                        if (ShiaChannelFilter.isExcluded(name, url)) continue
                         if (url.startsWith("http://")) {
                             url = "https://" + url.removePrefix("http://")
                         }

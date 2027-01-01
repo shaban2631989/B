@@ -116,7 +116,7 @@ object AppPermissionHelper {
     }
 
     @SuppressLint("MissingPermission")
-    fun detectNearestCity(context: Context): CityOption? {
+    fun getLastKnownCoordinates(context: Context): Pair<Double, Double>? {
         val hasCoarse = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.ACCESS_COARSE_LOCATION
@@ -127,9 +127,9 @@ object AppPermissionHelper {
             ?: return null
 
         val providers = listOf(
+            LocationManager.GPS_PROVIDER,
             LocationManager.NETWORK_PROVIDER,
-            LocationManager.PASSIVE_PROVIDER,
-            LocationManager.GPS_PROVIDER
+            LocationManager.PASSIVE_PROVIDER
         )
 
         var bestLocation: Location? = null
@@ -143,10 +143,14 @@ object AppPermissionHelper {
                 bestLocation = loc
             }
         }
+        return bestLocation?.let { it.latitude to it.longitude }
+    }
 
-        val current = bestLocation ?: return null
+    @SuppressLint("MissingPermission")
+    fun detectNearestCity(context: Context): CityOption? {
+        val (lat, lon) = getLastKnownCoordinates(context) ?: return null
         return IslamicCities.all.minByOrNull { city ->
-            haversineKm(current.latitude, current.longitude, city.latitude, city.longitude)
+            haversineKm(lat, lon, city.latitude, city.longitude)
         }
     }
 

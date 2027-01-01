@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
@@ -49,15 +53,19 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.CircularProgressIndicator
@@ -66,11 +74,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -157,8 +167,24 @@ fun QuranTvScreen(
     onSetRecitationSpeed: (Float) -> Unit,
     onSetTransitionSpeedMs: (Int) -> Unit,
     onSetBackdropMotionSpeed: (Float) -> Unit,
-    onSetBackdropDim: (Float) -> Unit
+    onSetBackdropDim: (Float) -> Unit,
+    onSetPlayInBackground: (Boolean) -> Unit = {},
+    onStopPlayback: () -> Unit = {},
+    onImportCustomBackdrop: (Uri) -> Unit = {},
+    onClearCustomBackdrop: () -> Unit = {},
+    onClearCache: () -> Unit = {},
+    onRefreshCacheStats: () -> Unit = {}
 ) {
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) onImportCustomBackdrop(uri)
+    }
+
+    LaunchedEffect(Unit) {
+        onRefreshCacheStats()
+    }
+
     BackHandler {
         if (state.isFullscreen) {
             onToggleFullscreen()
@@ -272,6 +298,7 @@ fun QuranTvScreen(
                 ) {
                     QuranTvAnimatedBackdrop(
                         backdrop = currentBackdrop,
+                        customBackdropUri = state.customBackdropUri,
                         isPlaying = state.isPlaying,
                         motionSpeed = state.backdropMotionSpeed,
                         modifier = Modifier.matchParentSize()
@@ -716,7 +743,14 @@ fun QuranTvScreen(
 
                                     4 -> BackdropCarouselTabPanel(
                                         selectedBackdropId = state.backdropId,
-                                        onSelectBackdrop = onSelectBackdrop
+                                        customBackdropUri = state.customBackdropUri,
+                                        onSelectBackdrop = onSelectBackdrop,
+                                        onPickCustomPhoto = {
+                                            photoPickerLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                            )
+                                        },
+                                        onClearCustomPhoto = onClearCustomBackdrop
                                     )
 
                                     else -> StyleAndMotionTabPanel(
@@ -731,7 +765,11 @@ fun QuranTvScreen(
                                         onSetRecitationSpeed = onSetRecitationSpeed,
                                         onSetTransitionSpeedMs = onSetTransitionSpeedMs,
                                         onSetBackdropMotionSpeed = onSetBackdropMotionSpeed,
-                                        onSetBackdropDim = onSetBackdropDim
+                                        onSetBackdropDim = onSetBackdropDim,
+                                        onSetPlayInBackground = onSetPlayInBackground,
+                                        onStopPlayback = onStopPlayback,
+                                        onClearCache = onClearCache,
+                                        onRefreshCacheStats = onRefreshCacheStats
                                     )
                                 }
                             }
@@ -827,6 +865,7 @@ fun QuranTvScreen(
 @Composable
 private fun QuranTvAnimatedBackdrop(
     backdrop: QuranTvBackdrop,
+    customBackdropUri: String?,
     isPlaying: Boolean,
     motionSpeed: Float,
     modifier: Modifier = Modifier
@@ -889,7 +928,7 @@ private fun QuranTvAnimatedBackdrop(
 
     Box(modifier = modifier) {
         AsyncImage(
-            model = backdrop.drawableRes,
+            model = customBackdropUri ?: backdrop.drawableRes,
             contentDescription = backdrop.titleAr,
             placeholder = previewPainter,
             error = previewPainter,
@@ -1411,13 +1450,66 @@ private fun ReciterCarouselTabPanel(
 @Composable
 private fun BackdropCarouselTabPanel(
     selectedBackdropId: String,
-    onSelectBackdrop: (String) -> Unit
+    customBackdropUri: String?,
+    onSelectBackdrop: (String) -> Unit,
+    onPickCustomPhoto: () -> Unit,
+    onClearCustomPhoto: () -> Unit
 ) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
+        item(key = "custom_photo_picker") {
+            Surface(
+                onClick = onPickCustomPhoto,
+                shape = RoundedCornerShape(14.dp),
+                color = CardCream,
+                border = BorderStroke(
+                    width = if (customBackdropUri != null) 2.5.dp else 1.dp,
+                    color = if (customBackdropUri != null) ActiveGold else CardCreamBorder
+                ),
+                modifier = Modifier
+                    .width(136.dp)
+                    .height(106.dp)
+                    .testTag("qtv_pick_custom_backdrop_btn")
+            ) {
+                Box(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+                    Column(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.Image,
+                            contentDescription = "صورة خلفية مخصصة",
+                            tint = ActiveGoldBorder,
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Text(
+                            text = if (customBackdropUri != null) "تغيير صورتك" else "صورة من جهازك",
+                            color = DarkInk,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                    if (customBackdropUri != null) {
+                        IconButton(
+                            onClick = onClearCustomPhoto,
+                            modifier = Modifier.align(Alignment.TopEnd)
+                        ) {
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = "إزالة الصورة المخصصة",
+                                tint = Color(0xFFB3261E),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
         items(QuranTvCatalog.backdrops, key = { it.id }) { backdrop ->
             val selected = backdrop.id == selectedBackdropId
             val previewPainter = if (LocalInspectionMode.current) {
@@ -1525,7 +1617,11 @@ private fun StyleAndMotionTabPanel(
     onSetRecitationSpeed: (Float) -> Unit,
     onSetTransitionSpeedMs: (Int) -> Unit,
     onSetBackdropMotionSpeed: (Float) -> Unit,
-    onSetBackdropDim: (Float) -> Unit
+    onSetBackdropDim: (Float) -> Unit,
+    onSetPlayInBackground: (Boolean) -> Unit,
+    onStopPlayback: () -> Unit,
+    onClearCache: () -> Unit,
+    onRefreshCacheStats: () -> Unit
 ) {
     LazyColumn(
         modifier = Modifier
@@ -1534,6 +1630,69 @@ private fun StyleAndMotionTabPanel(
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // 0. Background Playback & Offline Cache Management
+        item {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = CardCream,
+                border = BorderStroke(1.dp, CardCreamBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("تشغيل في الخلفية بعد الخروج", color = DarkInk, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("استمرار صوت التلاوة مع شريط تحكم عائم في التطبيق", color = Color(0xFF6B6559), fontSize = 11.sp)
+                        }
+                        Switch(
+                            checked = state.playInBackground,
+                            onCheckedChange = onSetPlayInBackground,
+                            modifier = Modifier.testTag("qtv_background_play_switch")
+                        )
+                    }
+                    HorizontalDivider(color = CardCreamBorder.copy(alpha = 0.5f))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("ملفات التلاوة المحفوظة بدون إنترنت", color = DarkInk, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text(
+                                "${state.cachedFilesCount.toArabicDigits()} ملف • ${state.cacheSizeText}",
+                                color = Color(0xFF6B6559),
+                                fontSize = 11.sp
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = onRefreshCacheStats) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = "تحديث الذاكرة", tint = DarkInk)
+                            }
+                            if (state.cachedFilesCount > 0) {
+                                IconButton(onClick = onClearCache) {
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "مسح التخزين المؤقت", tint = Color(0xFFB3261E))
+                                }
+                            }
+                        }
+                    }
+                    if (state.isPlaying || state.isBackgroundActive) {
+                        OutlinedButton(
+                            onClick = onStopPlayback,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.Stop, contentDescription = null, tint = Color(0xFFB3261E))
+                            Spacer(Modifier.width(6.dp))
+                            Text("إيقاف التلاوة نهائياً", color = Color(0xFFB3261E), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
         // 1. Visibility Toggles (إظهار الآيات ورقم الآية)
         item {
             Surface(

@@ -28,11 +28,14 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadForOffline
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -79,6 +82,7 @@ import com.example.data.prayer.PrayerType
 import com.example.data.quran.toArabicDigits
 import com.example.ui.LibraryDestination
 import com.example.ui.components.FocusAwareCard
+import com.example.ui.components.MapLocationPickerDialog
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.SuccessGreen
 
@@ -431,6 +435,7 @@ fun PrayerTimesDetailScreen(
     schedule: DailyPrayerSchedule,
     prefs: UserPreferences,
     onSelectCity: (String) -> Unit,
+    onSaveCustomMapLocation: (Double, Double, String, String) -> Unit = { _, _, _, _ -> },
     onSelectMethod: (String) -> Unit,
     onSetSinglePrayerNotify: (String, Boolean) -> Unit,
     onSelectMuezzin: (String) -> Unit,
@@ -438,6 +443,18 @@ fun PrayerTimesDetailScreen(
     onOpenMuezzinSettings: () -> Unit,
     onBack: () -> Unit
 ) {
+    var showMapPicker by remember { mutableStateOf(false) }
+    if (showMapPicker) {
+        MapLocationPickerDialog(
+            initialLatitude = schedule.city.latitude,
+            initialLongitude = schedule.city.longitude,
+            initialName = if (prefs.useCustomLocation) prefs.customLocationName else schedule.city.nameAr,
+            onDismiss = { showMapPicker = false },
+            onSaveLocation = { lat, lon, name, tz ->
+                onSaveCustomMapLocation(lat, lon, name, tz)
+            }
+        )
+    }
     Column(modifier = Modifier.fillMaxSize()) {
         SubScreenTopBar(
             titleAr = "المؤذن ومواقيت الصلاة",
@@ -487,6 +504,16 @@ fun PrayerTimesDetailScreen(
                         FilterChip(
                             selected = voice.id == prefs.selectedMuezzinId,
                             onClick = { onSelectMuezzin(voice.id) },
+                            leadingIcon = {
+                                AsyncImage(
+                                    model = voice.avatarDrawable,
+                                    contentDescription = voice.nameAr,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                )
+                            },
                             label = { Text(voice.nameAr) }
                         )
                     }
@@ -496,15 +523,23 @@ fun PrayerTimesDetailScreen(
                     onClick = { onPreviewMuezzin(prefs.selectedMuezzinId) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
+                    val activeMuezzin = MuezzinCatalog.byId(prefs.selectedMuezzinId)
                     Row(
                         modifier = Modifier.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.VolumeUp, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        AsyncImage(
+                            model = activeMuezzin.avatarDrawable,
+                            contentDescription = activeMuezzin.nameAr,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                        )
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text("سماع صوت المؤذن المختار", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Text(MuezzinCatalog.byId(prefs.selectedMuezzinId).nameAr, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(activeMuezzin.nameAr, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Icon(Icons.Rounded.PlayArrow, contentDescription = "تشغيل", tint = MaterialTheme.colorScheme.primary)
                     }
@@ -512,12 +547,23 @@ fun PrayerTimesDetailScreen(
             }
 
             item {
-                Text("اختر المدينة:", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("اختر المدينة أو حدد على الخريطة:", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    OutlinedButton(onClick = { showMapPicker = true }) {
+                        Icon(Icons.Rounded.LocationOn, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("الخريطة")
+                    }
+                }
                 Spacer(Modifier.height(6.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(IslamicCities.all, key = { it.id }) { city ->
                         FilterChip(
-                            selected = city.id == prefs.selectedCityId,
+                            selected = !prefs.useCustomLocation && city.id == prefs.selectedCityId,
                             onClick = { onSelectCity(city.id) },
                             label = { Text(city.nameAr) }
                         )

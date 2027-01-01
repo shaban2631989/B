@@ -1,5 +1,7 @@
 package com.example.data.content
 
+import androidx.annotation.DrawableRes
+import com.example.R
 import com.example.data.audio.AudioCategory
 import com.example.data.audio.AudioTrack
 import kotlinx.coroutines.Dispatchers
@@ -17,7 +19,8 @@ data class MuezzinVoice(
     val nameAr: String,
     val mosqueOrStyleAr: String,
     val archiveCollectionId: String?,
-    val fileKeyword: String?
+    val fileKeyword: String?,
+    @DrawableRes val avatarDrawable: Int = R.drawable.img_sheikh_haramain_1798793957936
 )
 
 enum class AdhanSoundMode(val titleAr: String, val descAr: String) {
@@ -118,21 +121,24 @@ object MuezzinCatalog {
             nameAr = "الشيخ عبد الباسط عبد الصمد",
             mosqueOrStyleAr = "الأسلوب المصري الكلاسيكي",
             archiveCollectionId = "Mp3CollectionAdzan",
-            fileKeyword = "abdul"
+            fileKeyword = "abdul",
+            avatarDrawable = R.drawable.img_sheikh_azhar_1798793958103
         ),
         MuezzinVoice(
             id = "aqsa",
             nameAr = "أذان المسجد الأقصى المبارك",
             mosqueOrStyleAr = "القدس الشريف • مقام حجازي",
             archiveCollectionId = "Mp3CollectionAdzan",
-            fileKeyword = "aqsa"
+            fileKeyword = "aqsa",
+            avatarDrawable = R.drawable.img_sheikh_azhar_1798793958103
         ),
         MuezzinVoice(
             id = "offline_tts",
             nameAr = "نداء الأذان الصوتي (بدون إنترنت)",
             mosqueOrStyleAr = "يعمل دائماً بدون إنترنت",
             archiveCollectionId = null,
-            fileKeyword = null
+            fileKeyword = null,
+            avatarDrawable = R.drawable.img_hero_mosque
         )
     )
 
@@ -182,6 +188,113 @@ object MuezzinCatalog {
             null
         }
     }
+}
+
+data class SalawatVoiceOption(
+    val id: String,
+    val nameAr: String,
+    val styleAr: String,
+    val streamUrl: String,
+    @DrawableRes val avatarDrawable: Int = R.drawable.img_sheikh_haramain_1798793957936
+)
+
+object SalawatVoiceCatalog {
+    val voices: List<SalawatVoiceOption> = listOf(
+        SalawatVoiceOption(
+            id = "salawat_durayhem_ibrahim",
+            nameAr = "الشيخ حمد الدريهم (الصلاة الإبراهيمية)",
+            styleAr = "اللهم صلِّ على محمد وعلى آل محمد...",
+            streamUrl = "https://www.hisnmuslim.com/audio/ar/53.mp3",
+            avatarDrawable = R.drawable.img_sheikh_haramain_1798793957936
+        ),
+        SalawatVoiceOption(
+            id = "salawat_durayhem_azwaj",
+            nameAr = "الشيخ حمد الدريهم (على أزواجه وذريته)",
+            styleAr = "اللهم صلِّ على محمد وعلى أزواجه وذريته...",
+            streamUrl = "https://www.hisnmuslim.com/audio/ar/54.mp3",
+            avatarDrawable = R.drawable.img_sheikh_haramain_1798793957936
+        ),
+        SalawatVoiceOption(
+            id = "salawat_durayhem_fadl",
+            nameAr = "الشيخ حمد الدريهم (فضل الصلاة على النبي ﷺ)",
+            styleAr = "من صلى عليّ صلاةً صلى الله عليه بها عشراً",
+            streamUrl = "https://www.hisnmuslim.com/audio/ar/ar_7esn_AlMoslem_by_Doors_108.mp3",
+            avatarDrawable = R.drawable.img_sheikh_haramain_1798793957936
+        ),
+        SalawatVoiceOption(
+            id = "salawat_alafasy",
+            nameAr = "الشيخ مشاري راشد العفاسي",
+            styleAr = "قوله تعالى ﴿إِنَّ اللَّهَ وَمَلَائِكَتَهُ يُصَلُّونَ عَلَى النَّبِيِّ...﴾",
+            streamUrl = "https://everyayah.com/data/Alafasy_128kbps/033056.mp3",
+            avatarDrawable = R.drawable.img_sheikh_haramain_1798793957936
+        ),
+        SalawatVoiceOption(
+            id = "salawat_sudais",
+            nameAr = "الشيخ عبد الرحمن السديس",
+            styleAr = "الحرم المكي • آية الصلاة على النبي ﷺ",
+            streamUrl = "https://everyayah.com/data/Abdurrahmaan_As-Sudais_192kbps/033056.mp3",
+            avatarDrawable = R.drawable.img_sheikh_haramain_1798793957936
+        ),
+        SalawatVoiceOption(
+            id = "salawat_maher",
+            nameAr = "الشيخ ماهر المعيقلي",
+            styleAr = "الحرم المكي • تلاوة خاشعة ندية",
+            streamUrl = "https://everyayah.com/data/MaherAlMuaiqly128kbps/033056.mp3",
+            avatarDrawable = R.drawable.img_sheikh_haramain_1798793957936
+        ),
+        SalawatVoiceOption(
+            id = "salawat_dossari",
+            nameAr = "الشيخ ياسر الدوسري",
+            styleAr = "الحرم المكي • نبرة مؤثرة",
+            streamUrl = "https://everyayah.com/data/Yasser_Ad-Dussary_128kbps/033056.mp3",
+            avatarDrawable = R.drawable.img_sheikh_haramain_1798793957936
+        ),
+        SalawatVoiceOption(
+            id = "salawat_shuraym",
+            nameAr = "الشيخ سعود الشريم",
+            styleAr = "الحرم المكي الشريف • مرتل",
+            streamUrl = "https://everyayah.com/data/Saood_ash-Shuraym_128kbps/033056.mp3",
+            avatarDrawable = R.drawable.img_sheikh_haramain_1798793957936
+        ),
+        SalawatVoiceOption(
+            id = "salawat_minshawi",
+            nameAr = "الشيخ محمد صديق المنشاوي",
+            styleAr = "صوت السماء • تلاوة مصرية خاشعة",
+            streamUrl = "https://everyayah.com/data/Minshawy_Murattal_128kbps/033056.mp3",
+            avatarDrawable = R.drawable.img_sheikh_azhar_1798793958103
+        ),
+        SalawatVoiceOption(
+            id = "salawat_abdulbasit",
+            nameAr = "الشيخ عبد الباسط عبد الصمد",
+            styleAr = "مرتل • الحنجرة الذهبية",
+            streamUrl = "https://everyayah.com/data/Abdul_Basit_Murattal_192kbps/033056.mp3",
+            avatarDrawable = R.drawable.img_sheikh_azhar_1798793958103
+        ),
+        SalawatVoiceOption(
+            id = "salawat_husary",
+            nameAr = "الشيخ محمود خليل الحصري",
+            styleAr = "شيخ المقارئ المصرية • مرتل متقن",
+            streamUrl = "https://everyayah.com/data/Husary_128kbps/033056.mp3",
+            avatarDrawable = R.drawable.img_sheikh_azhar_1798793958103
+        ),
+        SalawatVoiceOption(
+            id = "salawat_abbad",
+            nameAr = "الشيخ فارس عباد",
+            styleAr = "نبرة هادئة وخاشعة",
+            streamUrl = "https://everyayah.com/data/Fares_Abbad_64kbps/033056.mp3",
+            avatarDrawable = R.drawable.img_sheikh_azhar_1798793958103
+        ),
+        SalawatVoiceOption(
+            id = "salawat_ghamdi",
+            nameAr = "الشيخ سعد الغامدي",
+            styleAr = "ترتيل عذب وهادئ",
+            streamUrl = "https://everyayah.com/data/Ghamadi_40kbps/033056.mp3",
+            avatarDrawable = R.drawable.img_sheikh_haramain_1798793957936
+        )
+    )
+
+    fun byId(id: String): SalawatVoiceOption =
+        voices.firstOrNull { it.id == id } ?: voices.first()
 }
 
 object SalawatCatalog {

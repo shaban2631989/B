@@ -93,6 +93,36 @@ object IslamicCities {
     )
 
     fun byId(id: String): CityOption = all.firstOrNull { it.id == id } ?: all.first()
+
+    fun nearestByCoordinates(lat: Double, lon: Double): CityOption {
+        return all.minByOrNull { city ->
+            val dLat = lat - city.latitude
+            val dLon = lon - city.longitude
+            dLat * dLat + dLon * dLon
+        } ?: all.first()
+    }
+
+    fun resolveEffectiveCity(
+        selectedCityId: String,
+        useCustomLocation: Boolean,
+        customLat: Double,
+        customLon: Double,
+        customName: String,
+        customTimeZoneId: String
+    ): CityOption {
+        if (!useCustomLocation) return byId(selectedCityId)
+        val nearest = nearestByCoordinates(customLat, customLon)
+        val tzId = customTimeZoneId.ifBlank { TimeZone.getDefault().id }
+        return CityOption(
+            id = "custom_map",
+            nameAr = customName.trim().ifBlank { "موقعي المحدد على الخريطة" },
+            countryAr = String.format(java.util.Locale.US, "%.4f°, %.4f°", customLat, customLon),
+            latitude = customLat,
+            longitude = customLon,
+            timeZoneId = tzId,
+            defaultMethod = nearest.defaultMethod
+        )
+    }
 }
 
 /**

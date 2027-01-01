@@ -17,8 +17,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,14 +34,20 @@ import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.Flare
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.HistoryEdu
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -50,6 +59,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -63,13 +73,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.audio.AudioCategory
+import com.example.data.audio.AudioPlayerState
 import com.example.data.audio.AudioTrack
 import com.example.data.content.AdhkarDisplayWhen
 import com.example.data.content.AdhkarRepository
@@ -102,12 +116,16 @@ fun LibraryScreen(
     bookmarks: List<BookmarkEntity>,
     downloadedAudio: List<DownloadedAudioEntity>,
     downloadProgress: Map<String, Int>,
+    playerState: AudioPlayerState = AudioPlayerState(),
     onNavigate: (LibraryDestination) -> Unit,
     onBack: () -> Unit,
     onOpenSurah: (Int) -> Unit,
     onToggleBookmark: (String, String, String, String) -> Unit,
     onIncrementTasbih: () -> Unit,
     onPlayTrack: (AudioTrack, List<AudioTrack>) -> Unit,
+    onToggleAudioPlayPause: () -> Unit = {},
+    onSkipNextAudio: () -> Unit = {},
+    onSkipPrevAudio: () -> Unit = {},
     onDownloadTrack: (AudioTrack) -> Unit,
     onDownloadAllTracks: (List<AudioTrack>) -> Unit,
     onSaveOfflineLectureAudio: (String, String, String, String, String, (String) -> Unit) -> Unit,
@@ -115,6 +133,7 @@ fun LibraryScreen(
     onDeleteDownloaded: (DownloadedAudioEntity) -> Unit,
     onSelectReciter: (String) -> Unit,
     onSelectCity: (String) -> Unit,
+    onSaveCustomMapLocation: (Double, Double, String, String) -> Unit = { _, _, _, _ -> },
     onSelectMethod: (String) -> Unit,
     onSetSinglePrayerNotify: (String, Boolean) -> Unit,
     onSelectMuezzin: (String) -> Unit,
@@ -138,7 +157,12 @@ fun LibraryScreen(
         is LibraryDestination.Adhkar -> AdhkarReaderScreen(
             initialTab = destination.initialTab,
             prefs = prefs,
+            playerState = playerState,
             onOpenSettings = onOpenSettingsTab,
+            onPlayTrack = onPlayTrack,
+            onToggleAudioPlayPause = onToggleAudioPlayPause,
+            onSkipNextAudio = onSkipNextAudio,
+            onSkipPrevAudio = onSkipPrevAudio,
             onBack = onBack
         )
         LibraryDestination.Stories -> StoriesListAndReaderScreen(
@@ -202,6 +226,7 @@ fun LibraryScreen(
             schedule = schedule,
             prefs = prefs,
             onSelectCity = onSelectCity,
+            onSaveCustomMapLocation = onSaveCustomMapLocation,
             onSelectMethod = onSelectMethod,
             onSetSinglePrayerNotify = onSetSinglePrayerNotify,
             onSelectMuezzin = onSelectMuezzin,
@@ -462,7 +487,12 @@ internal fun SubScreenTopBar(
 private fun AdhkarReaderScreen(
     initialTab: Int,
     prefs: UserPreferences,
+    playerState: AudioPlayerState,
     onOpenSettings: () -> Unit,
+    onPlayTrack: (AudioTrack, List<AudioTrack>) -> Unit,
+    onToggleAudioPlayPause: () -> Unit,
+    onSkipNextAudio: () -> Unit,
+    onSkipPrevAudio: () -> Unit,
     onBack: () -> Unit
 ) {
     val defaultCategoryIdx = remember(initialTab, prefs.adhkarDisplayWhen) {
@@ -473,6 +503,8 @@ private fun AdhkarReaderScreen(
         }
     }
     var selectedCategoryIdx by remember { mutableIntStateOf(defaultCategoryIdx) }
+    var selectedSheikhId by remember { mutableStateOf(AdhkarRepository.sheikhs.first().id) }
+    val selectedSheikh = remember(selectedSheikhId) { AdhkarRepository.sheikhById(selectedSheikhId) }
     val category = DhikrCategory.entries[selectedCategoryIdx]
     val entries = remember(category, prefs.dhikrConfigs, prefs.adhkarDisplayWhen) {
         val enabledList = CustomAdhkarCatalog.effectiveForCategory(
@@ -486,6 +518,24 @@ private fun AdhkarReaderScreen(
             enabledList
         }
     }
+    val orderedTracks = remember(entries, selectedSheikhId) {
+        entries.map { entry ->
+            AdhkarRepository.resolveDhikrTrack(entry.item, selectedSheikhId, trackIdPrefix = "dhikr")
+        }
+    }
+    val activeDhikrIndex = remember(playerState.currentTrack?.id, entries) {
+        val currentId = playerState.currentTrack?.id ?: return@remember -1
+        entries.indexOfFirst { currentId == "dhikr_${it.item.id}" }
+    }
+    val isCategoryPlaying = activeDhikrIndex >= 0 && (playerState.isPlaying || playerState.isBuffering)
+
+    val listState = rememberLazyListState()
+    LaunchedEffect(activeDhikrIndex) {
+        if (activeDhikrIndex in entries.indices) {
+            listState.animateScrollToItem(activeDhikrIndex)
+        }
+    }
+
     val dueNowList = remember(prefs.dhikrConfigs) {
         CustomAdhkarCatalog.activeScheduledNow(prefs.dhikrConfigs)
     }
@@ -496,9 +546,25 @@ private fun AdhkarReaderScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         SubScreenTopBar(
             titleAr = "أذكار الصباح والمساء",
-            subtitleAr = "${prefs.adhkarDisplayWhen.titleAr} • اضغط للعد",
+            subtitleAr = "${selectedSheikh.nameAr} • قراءة واستماع متسلسل",
             onBack = onBack,
             trailing = {
+                IconButton(
+                    onClick = {
+                        if (activeDhikrIndex >= 0) {
+                            onToggleAudioPlayPause()
+                        } else if (orderedTracks.isNotEmpty()) {
+                            onPlayTrack(orderedTracks.first(), orderedTracks)
+                        }
+                    },
+                    modifier = Modifier.testTag("adhkar_sequential_play_btn")
+                ) {
+                    Icon(
+                        imageVector = if (isCategoryPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = "تشغيل الأذكار بالترتيب صوت وقراءة",
+                        tint = if (isCategoryPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                    )
+                }
                 IconButton(onClick = onOpenSettings) {
                     Icon(Icons.Rounded.Tune, contentDescription = "إعدادات وتعديل الأذكار")
                 }
@@ -507,6 +573,151 @@ private fun AdhkarReaderScreen(
                 }
             }
         )
+
+        // اختيار الشيخ لقراءة وتسجيلات الأذكار مع الصورة الشخصية
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(AdhkarRepository.sheikhs, key = { it.id }) { sheikh ->
+                val isSelected = sheikh.id == selectedSheikhId
+                Surface(
+                    onClick = {
+                        selectedSheikhId = sheikh.id
+                        if (activeDhikrIndex >= 0) {
+                            val updatedQueue = entries.map { e ->
+                                AdhkarRepository.resolveDhikrTrack(e.item, sheikh.id, trackIdPrefix = "dhikr")
+                            }
+                            updatedQueue.getOrNull(activeDhikrIndex)?.let { t ->
+                                onPlayTrack(t, updatedQueue)
+                            }
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(
+                        if (isSelected) 1.5.dp else 1.dp,
+                        if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                    ),
+                    modifier = Modifier.testTag("adhkar_sheikh_${sheikh.id}")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AsyncImage(
+                            model = sheikh.avatarDrawable,
+                            contentDescription = sheikh.nameAr,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                        )
+                        Column {
+                            Text(
+                                text = sheikh.nameAr,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = sheikh.styleAr,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // شريط التشغيل والقراءة المتسلسلة على الشاشة
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = if (activeDhikrIndex >= 0) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+            else MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    AsyncImage(
+                        model = selectedSheikh.avatarDrawable,
+                        contentDescription = selectedSheikh.nameAr,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                    )
+                    Column {
+                        Text(
+                            text = if (activeDhikrIndex >= 0) {
+                                "يُقرأ الآن (${(activeDhikrIndex + 1).toArabicDigits()} من ${entries.size.toArabicDigits()}) • ${selectedSheikh.nameAr}"
+                            } else {
+                                "تشغيل الأذكار بالترتيب صوتاً وقراءة"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (activeDhikrIndex >= 0) {
+                                entries[activeDhikrIndex].item.textAr.take(46) + "..."
+                            } else {
+                                "ينتقل تلقائياً للذكر التالي مع التمرير على الشاشة"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (activeDhikrIndex >= 0) {
+                        IconButton(onClick = onSkipPrevAudio) {
+                            Icon(Icons.Rounded.SkipPrevious, contentDescription = "الذكر السابق")
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            if (activeDhikrIndex >= 0) {
+                                onToggleAudioPlayPause()
+                            } else if (orderedTracks.isNotEmpty()) {
+                                onPlayTrack(orderedTracks.first(), orderedTracks)
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.testTag("adhkar_start_ordered_btn")
+                    ) {
+                        Icon(
+                            imageVector = if (isCategoryPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (isCategoryPlaying) "إيقاف" else "تشغيل بالترتيب", fontSize = 11.sp)
+                    }
+                    if (activeDhikrIndex >= 0) {
+                        IconButton(onClick = onSkipNextAudio) {
+                            Icon(Icons.Rounded.SkipNext, contentDescription = "الذكر التالي")
+                        }
+                    }
+                }
+            }
+        }
+
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -520,7 +731,7 @@ private fun AdhkarReaderScreen(
             }
         }
         if (dueNowList.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
@@ -544,17 +755,19 @@ private fun AdhkarReaderScreen(
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(entries, key = { it.item.id }) { entry ->
+            itemsIndexed(entries, key = { _, entry -> entry.item.id }) { index, entry ->
                 val dhikr = entry.item
                 val count = progressMap[dhikr.id] ?: 0
                 val done = count >= dhikr.targetCount
                 val timeBadge = entry.formattedScheduleTimeAr()
+                val isSeqPlaying = activeDhikrIndex == index
                 FocusAwareCard(
                     onClick = {
                         if (!done) {
@@ -563,17 +776,50 @@ private fun AdhkarReaderScreen(
                         }
                     },
                     colors = CardDefaults.cardColors(
-                        containerColor = if (done) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                        else MaterialTheme.colorScheme.surfaceContainer
+                        containerColor = when {
+                            isSeqPlaying -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f)
+                            done -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                            else -> MaterialTheme.colorScheme.surfaceContainer
+                        }
                     ),
+                    defaultBorder = if (isSeqPlaying) {
+                        BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                    } else {
+                        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        if (timeBadge != null || entry.isCustomAdded) {
+                        if (isSeqPlaying || timeBadge != null || entry.isCustomAdded) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                if (isSeqPlaying) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = MaterialTheme.colorScheme.primary
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.GraphicEq,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onPrimary,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                "يُقرأ الآن (${(index + 1).toArabicDigits()})",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onPrimary,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
                                 if (timeBadge != null) {
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
@@ -631,11 +877,36 @@ private fun AdhkarReaderScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "${count.toArabicDigits()} / ${dhikr.targetCount.toArabicDigits()}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (done) SuccessGreen else MaterialTheme.colorScheme.primary
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        if (isSeqPlaying) {
+                                            onToggleAudioPlayPause()
+                                        } else {
+                                            orderedTracks.getOrNull(index)?.let { target ->
+                                                val subQueue = orderedTracks.drop(index) + orderedTracks.take(index)
+                                                onPlayTrack(target, subQueue)
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("play_dhikr_${dhikr.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = if (isSeqPlaying && isCategoryPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                        contentDescription = "استماع للتسجيل بصوت ${selectedSheikh.nameAr}",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                                Text(
+                                    text = "${count.toArabicDigits()} / ${dhikr.targetCount.toArabicDigits()}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (done) SuccessGreen else MaterialTheme.colorScheme.primary
+                                )
+                            }
                             if (done) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(18.dp))
@@ -643,7 +914,7 @@ private fun AdhkarReaderScreen(
                                     Text("مكتمل", style = MaterialTheme.typography.labelMedium, color = SuccessGreen)
                                 }
                             } else {
-                                Text("اضغط للذكر", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                Text("اضغط للعد أو استمع", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
                             }
                         }
                     }

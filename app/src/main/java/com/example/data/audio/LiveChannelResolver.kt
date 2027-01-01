@@ -35,12 +35,16 @@ object LiveChannelResolver {
             val religiousDeferred = async { fetchM3uStreams("https://iptv-org.github.io/iptv/categories/religious.m3u") }
             val arabicDeferred = async { fetchM3uStreams("https://iptv-org.github.io/iptv/languages/ara.m3u") }
             mp3QuranDeferred.await() + religiousDeferred.await() + arabicDeferred.await()
-        }.filter { it.url.startsWith("https://", ignoreCase = true) }
-            .distinctBy { it.url }
+        }.filter { cand ->
+            cand.url.startsWith("https://", ignoreCase = true) &&
+                !ShiaChannelFilter.isExcluded(cand.title, cand.url)
+        }.distinctBy { it.url }
 
         if (fetched.isEmpty()) return@withContext baseList
 
-        val enriched = baseList.map { channel ->
+        val enriched = baseList.filterNot {
+            ShiaChannelFilter.isExcluded(it.titleAr, it.streamUrl)
+        }.map { channel ->
             if (!channel.isLive || channel.isLocalUri) {
                 channel
             } else {
@@ -53,7 +57,8 @@ object LiveChannelResolver {
                 }.map { it.url }
 
                 if (matches.isNotEmpty()) {
-                    val merged = (matches + channel.streamUrl + channel.fallbackUrls).distinct()
+                    val safeFallbacks = channel.fallbackUrls.filterNot { ShiaChannelFilter.isExcluded("", it) }
+                    val merged = (matches + channel.streamUrl + safeFallbacks).distinct()
                     channel.copy(
                         streamUrl = merged.first(),
                         fallbackUrls = merged.drop(1)
@@ -64,11 +69,12 @@ object LiveChannelResolver {
             }
         }
 
-        // Also append any newly discovered live Quran/Islamic channels not already listed
+        // Also append verified Sunni live Quran/Islamic channels not already listed
         val existingUrls = enriched.flatMap { it.allCandidateUrls() }.toSet()
-        val islamicFilter = listOf("قرآن", "سنة", "مكة", "المدينة", "اقرأ", "مجد", "رحمة", "الرسالة", "quran", "sunnah", "islamic", "makkah")
+        val islamicFilter = listOf("قرآن", "سنة", "مكة", "المدينة", "اقرأ", "مجد", "رحمة", "الرسالة", "quran", "sunnah", "makkah", "ahlou sunnah")
         val extras = fetched.filter { cand ->
             cand.url !in existingUrls &&
+                !ShiaChannelFilter.isExcluded(cand.title, cand.url) &&
                 islamicFilter.any { kw -> normalizeText(cand.title).contains(normalizeText(kw)) }
         }.take(8).mapIndexed { idx, cand ->
             VideoItem(

@@ -51,10 +51,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.audio.AudioCatalog
 import com.example.data.audio.AudioCategory
@@ -336,6 +338,16 @@ fun AudioLibraryScreen(
                             FilterChip(
                                 selected = r.id == reciter.id,
                                 onClick = { onSelectReciter(r.id) },
+                                leadingIcon = {
+                                    AsyncImage(
+                                        model = r.avatarDrawable,
+                                        contentDescription = r.nameAr,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .clip(CircleShape)
+                                    )
+                                },
                                 label = { Text(r.nameAr) }
                             )
                         }

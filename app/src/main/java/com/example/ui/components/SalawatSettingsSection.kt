@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -43,15 +45,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.data.content.SalawatCatalog
 import com.example.data.content.SalawatFormula
 import com.example.data.content.SalawatFormulaOverride
 import com.example.data.content.SalawatStartMode
+import com.example.data.content.SalawatVoiceCatalog
 import com.example.data.content.TickerPosition
 import com.example.data.local.UserPreferences
 import com.example.data.quran.toArabicDigits
@@ -62,6 +68,7 @@ fun SalawatSettingsCard(
     prefs: UserPreferences,
     onSetSalawatEnabled: (Boolean) -> Unit,
     onSetSalawatFormula: (String) -> Unit,
+    onSetSalawatVoice: (String) -> Unit = {},
     onSetSalawatInterval: (Int) -> Unit,
     onSetSalawatSound: (Boolean) -> Unit,
     onSetSalawatVolume: (Float) -> Unit,
@@ -160,6 +167,68 @@ fun SalawatSettingsCard(
                         onClick = { onSetSalawatVoiceRepeatCount(cnt) },
                         label = { Text(label) }
                     )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            // Multiple authentic Sheikh & Reciter Salawat Human Voices
+            val currentSalawatVoice = SalawatVoiceCatalog.byId(prefs.salawatVoiceId)
+            Text(
+                "صوت القارئ أو الشيخ للصلاة على النبي ﷺ (${SalawatVoiceCatalog.voices.size.toArabicDigits()} أصوات حقيقية):",
+                style = MaterialTheme.typography.labelLarge
+            )
+            Text(
+                "المختار حالياً: ${currentSalawatVoice.nameAr} • ${currentSalawatVoice.styleAr}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(SalawatVoiceCatalog.voices, key = { it.id }) { voice ->
+                    val isSelected = voice.id == currentSalawatVoice.id
+                    Surface(
+                        onClick = {
+                            onSetSalawatVoice(voice.id)
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(
+                            if (isSelected) 1.5.dp else 1.dp,
+                            if (isSelected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        modifier = Modifier.testTag("salawat_voice_${voice.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AsyncImage(
+                                model = voice.avatarDrawable,
+                                contentDescription = voice.nameAr,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                            )
+                            Column {
+                                Text(
+                                    text = voice.nameAr,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = voice.styleAr,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
