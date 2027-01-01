@@ -23,10 +23,13 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -63,6 +66,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Stop
@@ -85,12 +89,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -99,6 +106,11 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
@@ -115,6 +127,7 @@ import com.example.data.quran.QuranTvBackdrop
 import com.example.data.quran.QuranTvCatalog
 import com.example.data.quran.QuranTvNatureEffect
 import com.example.data.quran.QuranTvVerseBoxStyle
+import com.example.data.quran.QuranWordTimingLoader
 import com.example.data.quran.toArabicDigits
 import com.example.ui.QuranTvState
 import com.example.ui.theme.AmiriFontFamily
@@ -142,6 +155,7 @@ private data class NatureParticle(
     val phase: Float
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuranTvScreen(
     state: QuranTvState,
@@ -168,6 +182,7 @@ fun QuranTvScreen(
     onSetTransitionSpeedMs: (Int) -> Unit,
     onSetBackdropMotionSpeed: (Float) -> Unit,
     onSetBackdropDim: (Float) -> Unit,
+    onSetWordHighlightEnabled: (Boolean) -> Unit = {},
     onSetPlayInBackground: (Boolean) -> Unit = {},
     onStopPlayback: () -> Unit = {},
     onImportCustomBackdrop: (Uri) -> Unit = {},
@@ -181,15 +196,25 @@ fun QuranTvScreen(
         if (uri != null) onImportCustomBackdrop(uri)
     }
 
+    var showRemoteSettingsMenu by remember { mutableStateOf(false) }
+    val remoteFocusRequester = remember { FocusRequester() }
+
     LaunchedEffect(Unit) {
         onRefreshCacheStats()
     }
 
+    LaunchedEffect(state.isFullscreen, showRemoteSettingsMenu) {
+        if (state.isFullscreen && !showRemoteSettingsMenu) {
+            runCatching { remoteFocusRequester.requestFocus() }
+        }
+    }
+
     BackHandler {
-        if (state.isFullscreen) {
-            onToggleFullscreen()
-        } else {
-            onClose()
+        when {
+            showRemoteSettingsMenu -> showRemoteSettingsMenu = false
+            state.isSmartTv -> onClose()
+            state.isFullscreen -> onToggleFullscreen()
+            else -> onClose()
         }
     }
 
@@ -209,7 +234,44 @@ fun QuranTvScreen(
         color = CinemaBg,
         modifier = Modifier
             .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .then(
+                if (state.isFullscreen) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
+            )
+            .focusRequester(remoteFocusRequester)
+            .focusable()
+            .onPreviewKeyEvent { keyEvent ->
+                if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (keyEvent.key) {
+                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Menu -> {
+                        if (state.isFullscreen && !showRemoteSettingsMenu) {
+                            showRemoteSettingsMenu = true
+                            true
+                        } else if (keyEvent.key == Key.Menu && state.isFullscreen) {
+                            showRemoteSettingsMenu = !showRemoteSettingsMenu
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    Key.DirectionLeft -> {
+                        if (state.isFullscreen && !showRemoteSettingsMenu) {
+                            onNextAyah()
+                            true
+                        } else false
+                    }
+                    Key.DirectionRight -> {
+                        if (state.isFullscreen && !showRemoteSettingsMenu) {
+                            onPrevAyah()
+                            true
+                        } else false
+                    }
+                    Key.MediaPlayPause -> {
+                        onTogglePlayPause()
+                        true
+                    }
+                    else -> false
+                }
+            }
             .testTag("quran_tv_screen")
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -294,6 +356,9 @@ fun QuranTvScreen(
                 Box(
                     modifier = stageModifier
                         .background(Color.Black)
+                        .clickable(enabled = state.isFullscreen && !showRemoteSettingsMenu) {
+                            showRemoteSettingsMenu = true
+                        }
                         .testTag("quran_tv_stage")
                 ) {
                     QuranTvAnimatedBackdrop(
@@ -543,23 +608,81 @@ fun QuranTvScreen(
                                     },
                                     label = "quran_tv_ayah_zoom"
                                 ) { _ ->
+                                    val ayahWords = remember(currentAyah.textAr) {
+                                        QuranWordTimingLoader.splitAyahWords(currentAyah.textAr)
+                                    }
                                     val verseContent: @Composable () -> Unit = {
-                                        Text(
-                                            text = formattedAyah,
-                                            style = TextStyle(
-                                                fontFamily = currentFont.fontFamily,
-                                                fontSize = baseSize.sp,
-                                                lineHeight = displayLineHeight,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(currentColor.textColorHex),
-                                                textAlign = TextAlign.Center,
-                                                shadow = Shadow(
-                                                    color = Color(currentColor.shadowColorHex),
-                                                    offset = Offset(0f, 3f),
-                                                    blurRadius = 18f
+                                        if (state.wordHighlightEnabled && ayahWords.isNotEmpty()) {
+                                            FlowRow(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(
+                                                    space = 6.dp,
+                                                    alignment = Alignment.CenterHorizontally
+                                                ),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                ayahWords.forEachIndexed { wordIdx, word ->
+                                                    val isActiveWord = wordIdx == state.currentWordIndex
+                                                    Surface(
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        color = if (isActiveWord) Color(0x55F4C430) else Color.Transparent,
+                                                        border = if (isActiveWord) BorderStroke(2.dp, ActiveGold) else null,
+                                                        modifier = Modifier.testTag(if (isActiveWord) "qtv_active_word_box" else "qtv_word_$wordIdx")
+                                                    ) {
+                                                        Text(
+                                                            text = word,
+                                                            modifier = Modifier.padding(
+                                                                horizontal = if (isActiveWord) 8.dp else 2.dp,
+                                                                vertical = if (isActiveWord) 3.dp else 1.dp
+                                                            ),
+                                                            style = TextStyle(
+                                                                fontFamily = currentFont.fontFamily,
+                                                                fontSize = baseSize.sp,
+                                                                lineHeight = displayLineHeight,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = if (isActiveWord) ActiveGold else Color(currentColor.textColorHex),
+                                                                textAlign = TextAlign.Center,
+                                                                shadow = Shadow(
+                                                                    color = Color(currentColor.shadowColorHex),
+                                                                    offset = Offset(0f, 3f),
+                                                                    blurRadius = 18f
+                                                                )
+                                                            )
+                                                        )
+                                                    }
+                                                }
+                                                if (state.ayahNumberVisible) {
+                                                    Text(
+                                                        text = "﴿${currentAyah.numberInSurah.toArabicDigits()}﴾",
+                                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                                                        style = TextStyle(
+                                                            fontFamily = currentFont.fontFamily,
+                                                            fontSize = (baseSize * 0.9f).sp,
+                                                            lineHeight = displayLineHeight,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = ActiveGold
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            Text(
+                                                text = formattedAyah,
+                                                style = TextStyle(
+                                                    fontFamily = currentFont.fontFamily,
+                                                    fontSize = baseSize.sp,
+                                                    lineHeight = displayLineHeight,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(currentColor.textColorHex),
+                                                    textAlign = TextAlign.Center,
+                                                    shadow = Shadow(
+                                                        color = Color(currentColor.shadowColorHex),
+                                                        offset = Offset(0f, 3f),
+                                                        blurRadius = 18f
+                                                    )
                                                 )
                                             )
-                                        )
+                                        }
                                     }
 
                                     when (state.verseBoxStyle) {
@@ -623,8 +746,8 @@ fun QuranTvScreen(
                         }
                     }
 
-                    // Fullscreen Bottom Transport Overlay
-                    if (state.isFullscreen) {
+                    // Fullscreen Bottom Transport Overlay (with TV Settings Menu button)
+                    if (state.isFullscreen && !showRemoteSettingsMenu) {
                         Row(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
@@ -647,6 +770,194 @@ fun QuranTvScreen(
                             }
                             IconButton(onClick = onNextAyah) {
                                 Icon(Icons.Rounded.SkipNext, contentDescription = "الآية التالية", tint = Color.White)
+                            }
+                            IconButton(
+                                onClick = { showRemoteSettingsMenu = true },
+                                modifier = Modifier.testTag("qtv_remote_settings_btn")
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Settings,
+                                    contentDescription = "قائمة إعدادات قرآن تي في",
+                                    tint = ActiveGold
+                                )
+                            }
+                        }
+                    }
+
+                    // Smart TV / Fullscreen Remote Settings Menu Overlay
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = state.isFullscreen && showRemoteSettingsMenu,
+                        enter = fadeIn(tween(220)),
+                        exit = fadeOut(tween(180)),
+                        modifier = Modifier.matchParentSize()
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color(0x99000000))
+                                .testTag("qtv_remote_settings_overlay"),
+                            contentAlignment = Alignment.BottomCenter
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                                color = SheetBg,
+                                border = BorderStroke(1.5.dp, ActiveGold.copy(alpha = 0.7f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = 880.dp)
+                                    .height(if (isWide) 390.dp else 430.dp)
+                            ) {
+                                Column(modifier = Modifier.fillMaxSize()) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(CinemaBarBg)
+                                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Rounded.Settings, contentDescription = null, tint = ActiveGold)
+                                            Spacer(Modifier.width(8.dp))
+                                            Column {
+                                                Text(
+                                                    text = "إعدادات قرآن تي في",
+                                                    color = Color.White,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    text = "سورة ${surah.nameAr} • آية ${currentAyahNumber.toArabicDigits()} • ${currentReciter.nameAr}",
+                                                    color = ActiveGold,
+                                                    style = MaterialTheme.typography.labelSmall
+                                                )
+                                            }
+                                        }
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            IconButton(onClick = onTogglePlayPause) {
+                                                Icon(
+                                                    if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                                    contentDescription = if (state.isPlaying) "إيقاف مؤقت" else "تشغيل",
+                                                    tint = ActiveGold
+                                                )
+                                            }
+                                            TextButton(onClick = onClose) {
+                                                Text("خروج", color = Color(0xFFFFB4AB))
+                                            }
+                                            IconButton(
+                                                onClick = { showRemoteSettingsMenu = false },
+                                                modifier = Modifier.testTag("qtv_remote_settings_close_btn")
+                                            ) {
+                                                Icon(Icons.Rounded.Close, contentDescription = "إغلاق القائمة", tint = Color.White)
+                                            }
+                                        }
+                                    }
+
+                                    LazyRow(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(Color.White),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        items(quranTvTabs.size) { index ->
+                                            val title = quranTvTabs[index]
+                                            val selected = state.selectedTab == index
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.Center,
+                                                modifier = Modifier
+                                                    .defaultMinSize(minWidth = 72.dp, minHeight = 48.dp)
+                                                    .clickable { onSelectTab(index) }
+                                                    .padding(horizontal = 10.dp)
+                                            ) {
+                                                Text(
+                                                    text = title,
+                                                    color = if (selected) DarkInk else Color(0xFF7B766B),
+                                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+                                                    fontSize = 13.sp,
+                                                    maxLines = 1
+                                                )
+                                                Spacer(Modifier.height(4.dp))
+                                                Box(
+                                                    modifier = Modifier
+                                                        .width(42.dp)
+                                                        .height(3.dp)
+                                                        .background(
+                                                            if (selected) ActiveGold else Color.Transparent,
+                                                            RoundedCornerShape(2.dp)
+                                                        )
+                                                )
+                                            }
+                                        }
+                                    }
+                                    HorizontalDivider(color = Color(0xFFE6DFCF))
+
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .weight(1f)
+                                            .padding(vertical = 6.dp)
+                                    ) {
+                                        when (state.selectedTab) {
+                                            0 -> AyahControlTabPanel(
+                                                surahNameAr = surah.nameAr,
+                                                totalAyahs = surah.ayahCount,
+                                                currentAyahNumber = currentAyahNumber,
+                                                showTafsirOverlay = state.showTafsirOverlay,
+                                                reciterNameAr = currentReciter.nameAr,
+                                                juzNumber = currentJuz,
+                                                onScrubToAyah = onScrubToAyah,
+                                                onPrevAyah = onPrevAyah,
+                                                onNextAyah = onNextAyah,
+                                                onToggleTafsir = onToggleTafsirOverlay
+                                            )
+                                            1 -> SurahCarouselTabPanel(
+                                                selectedSurahNumber = state.surahNumber,
+                                                onSelectSurah = onSelectSurah
+                                            )
+                                            2 -> JuzCarouselTabPanel(
+                                                activeJuzNumber = currentJuz,
+                                                onSelectJuz = onSelectJuz
+                                            )
+                                            3 -> ReciterCarouselTabPanel(
+                                                selectedReciterId = state.reciterId,
+                                                onSelectReciter = onSelectReciter
+                                            )
+                                            4 -> BackdropCarouselTabPanel(
+                                                selectedBackdropId = state.backdropId,
+                                                customBackdropUri = state.customBackdropUri,
+                                                onSelectBackdrop = onSelectBackdrop,
+                                                onPickCustomPhoto = {
+                                                    photoPickerLauncher.launch(
+                                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                    )
+                                                },
+                                                onClearCustomPhoto = onClearCustomBackdrop
+                                            )
+                                            else -> StyleAndMotionTabPanel(
+                                                state = state,
+                                                onSetFont = onSetFont,
+                                                onSetColor = onSetColor,
+                                                onSetFontSize = onSetFontSize,
+                                                onSetVerseVisible = onSetVerseVisible,
+                                                onSetAyahNumberVisible = onSetAyahNumberVisible,
+                                                onSetWordHighlightEnabled = onSetWordHighlightEnabled,
+                                                onSetVerseBoxStyle = onSetVerseBoxStyle,
+                                                onSetAyahDurationSec = onSetAyahDurationSec,
+                                                onSetRecitationSpeed = onSetRecitationSpeed,
+                                                onSetTransitionSpeedMs = onSetTransitionSpeedMs,
+                                                onSetBackdropMotionSpeed = onSetBackdropMotionSpeed,
+                                                onSetBackdropDim = onSetBackdropDim,
+                                                onSetPlayInBackground = onSetPlayInBackground,
+                                                onStopPlayback = onStopPlayback,
+                                                onClearCache = onClearCache,
+                                                onRefreshCacheStats = onRefreshCacheStats
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -760,6 +1071,7 @@ fun QuranTvScreen(
                                         onSetFontSize = onSetFontSize,
                                         onSetVerseVisible = onSetVerseVisible,
                                         onSetAyahNumberVisible = onSetAyahNumberVisible,
+                                        onSetWordHighlightEnabled = onSetWordHighlightEnabled,
                                         onSetVerseBoxStyle = onSetVerseBoxStyle,
                                         onSetAyahDurationSec = onSetAyahDurationSec,
                                         onSetRecitationSpeed = onSetRecitationSpeed,
@@ -1612,6 +1924,7 @@ private fun StyleAndMotionTabPanel(
     onSetFontSize: (Float) -> Unit,
     onSetVerseVisible: (Boolean) -> Unit,
     onSetAyahNumberVisible: (Boolean) -> Unit,
+    onSetWordHighlightEnabled: (Boolean) -> Unit,
     onSetVerseBoxStyle: (QuranTvVerseBoxStyle) -> Unit,
     onSetAyahDurationSec: (Float) -> Unit,
     onSetRecitationSpeed: (Float) -> Unit,
@@ -1728,6 +2041,22 @@ private fun StyleAndMotionTabPanel(
                             checked = state.ayahNumberVisible,
                             onCheckedChange = onSetAyahNumberVisible,
                             modifier = Modifier.testTag("qtv_ayah_number_switch")
+                        )
+                    }
+                    HorizontalDivider(color = CardCreamBorder.copy(alpha = 0.5f))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("مربع تتبع الكلمة المنطوقة", color = DarkInk, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text("ينتقل الإطار الذهبي تلقائياً من كلمة لأخرى مع تلاوة الشيخ", color = Color(0xFF6B6559), fontSize = 11.sp)
+                        }
+                        Switch(
+                            checked = state.wordHighlightEnabled,
+                            onCheckedChange = onSetWordHighlightEnabled,
+                            modifier = Modifier.testTag("qtv_word_highlight_switch")
                         )
                     }
                 }

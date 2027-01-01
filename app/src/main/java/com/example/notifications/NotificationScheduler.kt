@@ -42,7 +42,7 @@ object NotificationScheduler {
         }
 
         val now = System.currentTimeMillis()
-        val muezzin = MuezzinCatalog.byId(prefs.selectedMuezzinId)
+        val muezzin = MuezzinCatalog.byId(prefs.selectedMuezzinId, prefs.customMuezzinVoices)
         val postAdhanDua = if (prefs.showAdhanDuaInNotification) {
             "\nاللَّهُمَّ رَبَّ هَذِهِ الدَّعْوَةِ التَّامَّةِ وَالصَّلَاةِ الْقَائِمَةِ آتِ مُحَمَّدًا الْوَسِيلَةَ وَالْفَضِيلَةَ"
         } else ""
@@ -70,7 +70,9 @@ object NotificationScheduler {
                     title = "حان الآن موعد أذان ${entry.type.nameAr}",
                     body = "${schedule.city.nameAr} • ${entry.formattedArabic()} • بصوت ${muezzin.nameAr}$postAdhanDua",
                     soundMode = prefs.adhanSoundMode,
-                    displayStyle = prefs.adhanDisplayStyle
+                    displayStyle = prefs.adhanDisplayStyle,
+                    adhanRawResId = muezzin.rawResId ?: 0,
+                    adhanLocalFilePath = muezzin.localFilePath
                 )
 
                 if (prefs.preAdhanMinutes > 0) {
@@ -195,7 +197,9 @@ object NotificationScheduler {
         title: String,
         body: String,
         soundMode: AdhanSoundMode,
-        displayStyle: NotificationDisplayStyle
+        displayStyle: NotificationDisplayStyle,
+        adhanRawResId: Int = 0,
+        adhanLocalFilePath: String? = null
     ) {
         val intent = Intent(context, AdhanReminderReceiver::class.java).apply {
             putExtra(AdhanReminderReceiver.EXTRA_TITLE, title)
@@ -203,6 +207,12 @@ object NotificationScheduler {
             putExtra(AdhanReminderReceiver.EXTRA_NOTIF_ID, requestCode)
             putExtra(AdhanReminderReceiver.EXTRA_SOUND_MODE, soundMode.name)
             putExtra(AdhanReminderReceiver.EXTRA_DISPLAY_STYLE, displayStyle.name)
+            if (adhanRawResId != 0) {
+                putExtra(AdhanReminderReceiver.EXTRA_ADHAN_RAW_RES, adhanRawResId)
+            }
+            if (!adhanLocalFilePath.isNullOrBlank()) {
+                putExtra(AdhanReminderReceiver.EXTRA_ADHAN_LOCAL_PATH, adhanLocalFilePath)
+            }
         }
         val pi = PendingIntent.getBroadcast(
             context, requestCode, intent,

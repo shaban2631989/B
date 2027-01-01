@@ -22,7 +22,8 @@ data class VideoItem(
     val webWatchUrl: String? = null,
     val matchKeywords: List<String> = emptyList(),
     val logoUrl: String? = null,
-    val isCustomImported: Boolean = false
+    val isCustomImported: Boolean = false,
+    val sourcePlaylistId: String? = null
 ) {
     fun allCandidateUrls(): List<String> =
         (listOf(streamUrl) + fallbackUrls)

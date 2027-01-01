@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,6 +26,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -69,6 +73,8 @@ fun SalawatSettingsCard(
     onSetSalawatEnabled: (Boolean) -> Unit,
     onSetSalawatFormula: (String) -> Unit,
     onSetSalawatVoice: (String) -> Unit = {},
+    onImportCustomSalawatAudio: (Uri, (String) -> Unit) -> Unit = { _, _ -> },
+    onRemoveCustomSalawatVoice: (String) -> Unit = {},
     onSetSalawatInterval: (Int) -> Unit,
     onSetSalawatSound: (Boolean) -> Unit,
     onSetSalawatVolume: (Float) -> Unit,
@@ -95,6 +101,13 @@ fun SalawatSettingsCard(
         mutableStateOf(prefs.salawatIntervalMinutes.toString())
     }
     var statusMsg by remember { mutableStateOf<String?>(null) }
+    val salawatAudioPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            onImportCustomSalawatAudio(uri) { msg -> statusMsg = msg }
+        }
+    }
 
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -172,10 +185,13 @@ fun SalawatSettingsCard(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-            // Multiple authentic Sheikh & Reciter Salawat Human Voices
-            val currentSalawatVoice = SalawatVoiceCatalog.byId(prefs.salawatVoiceId)
+            // Multiple authentic Sheikh & Reciter Salawat Human Voices + Custom Audio Files
+            val allSalawatVoices = remember(prefs.customSalawatVoices) {
+                SalawatVoiceCatalog.allVoices(prefs.customSalawatVoices)
+            }
+            val currentSalawatVoice = SalawatVoiceCatalog.byId(prefs.salawatVoiceId, prefs.customSalawatVoices)
             Text(
-                "صوت القارئ أو الشيخ للصلاة على النبي ﷺ (${SalawatVoiceCatalog.voices.size.toArabicDigits()} أصوات حقيقية):",
+                "صوت القارئ أو الشيخ للصلاة على النبي ﷺ (${allSalawatVoices.size.toArabicDigits()} أصوات):",
                 style = MaterialTheme.typography.labelLarge
             )
             Text(
@@ -183,8 +199,18 @@ fun SalawatSettingsCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.primary
             )
+            OutlinedButton(
+                onClick = { salawatAudioPicker.launch(arrayOf("audio/*")) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("import_salawat_audio_btn")
+            ) {
+                Icon(Icons.Rounded.UploadFile, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("إضافة ملف صوتي للصلاة على النبي ﷺ من الجهاز")
+            }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(SalawatVoiceCatalog.voices, key = { it.id }) { voice ->
+                items(allSalawatVoices, key = { it.id }) { voice ->
                     val isSelected = voice.id == currentSalawatVoice.id
                     Surface(
                         onClick = {
@@ -226,6 +252,17 @@ fun SalawatSettingsCard(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                            }
+                            if (voice.isCustomImported) {
+                                IconButton(
+                                    onClick = { onRemoveCustomSalawatVoice(voice.id) }
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.DeleteOutline,
+                                        contentDescription = "حذف الصوت المضاف",
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                }
                             }
                         }
                     }

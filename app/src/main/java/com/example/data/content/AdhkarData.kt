@@ -20,7 +20,8 @@ data class DhikrItem(
     val referenceAr: String,
     val targetCount: Int,
     val audioUrl: String = "https://www.hisnmuslim.com/audio/ar/75.mp3",
-    val everyAyahCode: String? = null
+    val everyAyahCode: String? = null,
+    val fullSurahNumber: Int? = null
 )
 
 data class AdhkarSheikhOption(
@@ -29,26 +30,29 @@ data class AdhkarSheikhOption(
     val styleAr: String,
     @DrawableRes val avatarDrawable: Int,
     val everyAyahFolder: String,
-    val continuousStreamUrl: String
+    val continuousStreamUrl: String,
+    val mp3QuranBaseUrl: String = "https://server8.mp3quran.net/afs"
 )
 
 object AdhkarRepository {
     val sheikhs: List<AdhkarSheikhOption> = listOf(
-        AdhkarSheikhOption(
-            id = "durayhem",
-            nameAr = "الشيخ حمد الدريهم",
-            styleAr = "حصن المسلم • ذكر بذكر",
-            avatarDrawable = R.drawable.img_sheikh_haramain_1798793957936,
-            everyAyahFolder = "Alafasy_128kbps",
-            continuousStreamUrl = "https://backup.qurango.net/radio/athkar_sabah"
-        ),
         AdhkarSheikhOption(
             id = "alafasy",
             nameAr = "مشاري راشد العفاسي",
             styleAr = "صوت خاشع ومؤثر",
             avatarDrawable = R.drawable.img_sheikh_haramain_1798793957936,
             everyAyahFolder = "Alafasy_128kbps",
-            continuousStreamUrl = "https://backup.qurango.net/radio/mishary_alafasi"
+            continuousStreamUrl = "https://backup.qurango.net/radio/mishary_alafasi",
+            mp3QuranBaseUrl = "https://server8.mp3quran.net/afs"
+        ),
+        AdhkarSheikhOption(
+            id = "durayhem",
+            nameAr = "الشيخ حمد الدريهم",
+            styleAr = "حصن المسلم • مطابق للنص",
+            avatarDrawable = R.drawable.img_sheikh_haramain_1798793957936,
+            everyAyahFolder = "Alafasy_128kbps",
+            continuousStreamUrl = "https://backup.qurango.net/radio/athkar_sabah",
+            mp3QuranBaseUrl = "https://server8.mp3quran.net/afs"
         ),
         AdhkarSheikhOption(
             id = "abbad",
@@ -56,7 +60,8 @@ object AdhkarRepository {
             styleAr = "نبرة إيمانية هادئة",
             avatarDrawable = R.drawable.img_sheikh_azhar_1798793958103,
             everyAyahFolder = "Fares_Abbad_64kbps",
-            continuousStreamUrl = "https://backup.qurango.net/radio/fares_abbad"
+            continuousStreamUrl = "https://backup.qurango.net/radio/fares_abbad",
+            mp3QuranBaseUrl = "https://server8.mp3quran.net/frs_a"
         ),
         AdhkarSheikhOption(
             id = "maher",
@@ -64,7 +69,8 @@ object AdhkarRepository {
             styleAr = "إمام الحرم المكي",
             avatarDrawable = R.drawable.img_sheikh_haramain_1798793957936,
             everyAyahFolder = "MaherAlMuaiqly128kbps",
-            continuousStreamUrl = "https://backup.qurango.net/radio/maher"
+            continuousStreamUrl = "https://backup.qurango.net/radio/maher",
+            mp3QuranBaseUrl = "https://server12.mp3quran.net/maher"
         ),
         AdhkarSheikhOption(
             id = "ghamdi",
@@ -72,7 +78,8 @@ object AdhkarRepository {
             styleAr = "ترتيل عذب ومرتب",
             avatarDrawable = R.drawable.img_sheikh_haramain_1798793957936,
             everyAyahFolder = "Ghamadi_40kbps",
-            continuousStreamUrl = "https://backup.qurango.net/radio/saad_alghamdi"
+            continuousStreamUrl = "https://backup.qurango.net/radio/saad_alghamdi",
+            mp3QuranBaseUrl = "https://server7.mp3quran.net/s_gmd"
         ),
         AdhkarSheikhOption(
             id = "sudais",
@@ -80,7 +87,8 @@ object AdhkarRepository {
             styleAr = "المسجد الحرام بمكة",
             avatarDrawable = R.drawable.img_sheikh_haramain_1798793957936,
             everyAyahFolder = "Abdurrahmaan_As-Sudais_192kbps",
-            continuousStreamUrl = "https://backup.qurango.net/radio/abdulrahman_alsudaes"
+            continuousStreamUrl = "https://backup.qurango.net/radio/abdulrahman_alsudaes",
+            mp3QuranBaseUrl = "https://server11.mp3quran.net/sds"
         ),
         AdhkarSheikhOption(
             id = "dossari",
@@ -88,7 +96,8 @@ object AdhkarRepository {
             styleAr = "الحرم المكي • صوت مؤثر",
             avatarDrawable = R.drawable.img_sheikh_haramain_1798793957936,
             everyAyahFolder = "Yasser_Ad-Dussary_128kbps",
-            continuousStreamUrl = "https://backup.qurango.net/radio/yasser_aldosari"
+            continuousStreamUrl = "https://backup.qurango.net/radio/yasser_aldosari",
+            mp3QuranBaseUrl = "https://server11.mp3quran.net/yasser"
         ),
         AdhkarSheikhOption(
             id = "minshawi",
@@ -96,7 +105,8 @@ object AdhkarRepository {
             styleAr = "مرتل • صوت السماء",
             avatarDrawable = R.drawable.img_sheikh_azhar_1798793958103,
             everyAyahFolder = "Minshawy_Murattal_128kbps",
-            continuousStreamUrl = "https://backup.qurango.net/radio/mohammed_siddiq_alminshawi_mojawwad"
+            continuousStreamUrl = "https://backup.qurango.net/radio/mohammed_siddiq_alminshawi_mojawwad",
+            mp3QuranBaseUrl = "https://server10.mp3quran.net/minsh"
         ),
         AdhkarSheikhOption(
             id = "abdulbasit",
@@ -104,7 +114,8 @@ object AdhkarRepository {
             styleAr = "تلاوة مصرية خاشعة",
             avatarDrawable = R.drawable.img_sheikh_azhar_1798793958103,
             everyAyahFolder = "Abdul_Basit_Murattal_192kbps",
-            continuousStreamUrl = "https://backup.qurango.net/radio/abdulbasit_abdulsamad_mojawwad"
+            continuousStreamUrl = "https://backup.qurango.net/radio/abdulbasit_abdulsamad_mojawwad",
+            mp3QuranBaseUrl = "https://server7.mp3quran.net/basit"
         ),
         AdhkarSheikhOption(
             id = "husary",
@@ -112,7 +123,8 @@ object AdhkarRepository {
             styleAr = "شيخ المقارئ • مرتل",
             avatarDrawable = R.drawable.img_sheikh_azhar_1798793958103,
             everyAyahFolder = "Husary_128kbps",
-            continuousStreamUrl = "https://backup.qurango.net/radio/mahmoud_khalil_alhussary"
+            continuousStreamUrl = "https://backup.qurango.net/radio/mahmoud_khalil_alhussary",
+            mp3QuranBaseUrl = "https://server13.mp3quran.net/husr"
         ),
         AdhkarSheikhOption(
             id = "shuraym",
@@ -120,7 +132,8 @@ object AdhkarRepository {
             styleAr = "المسجد الحرام بمكة",
             avatarDrawable = R.drawable.img_sheikh_haramain_1798793957936,
             everyAyahFolder = "Saood_ash-Shuraym_128kbps",
-            continuousStreamUrl = "https://backup.qurango.net/radio/saud_alshuraim"
+            continuousStreamUrl = "https://backup.qurango.net/radio/saud_alshuraim",
+            mp3QuranBaseUrl = "https://server7.mp3quran.net/shur"
         ),
         AdhkarSheikhOption(
             id = "hudhaify",
@@ -128,7 +141,8 @@ object AdhkarRepository {
             styleAr = "المسجد النبوي الشريف",
             avatarDrawable = R.drawable.img_sheikh_haramain_1798793957936,
             everyAyahFolder = "Hudhaify_128kbps",
-            continuousStreamUrl = "https://backup.qurango.net/radio/ali_alhuthaifi"
+            continuousStreamUrl = "https://backup.qurango.net/radio/ali_alhuthaifi",
+            mp3QuranBaseUrl = "https://server9.mp3quran.net/hthfi"
         )
     )
 
@@ -141,16 +155,24 @@ object AdhkarRepository {
         trackIdPrefix: String = "dhikr"
     ): AudioTrack {
         val sheikh = sheikhById(sheikhId)
-        val url = if (sheikh.id != "durayhem" && dhikr.everyAyahCode != null) {
-            "https://everyayah.com/data/${sheikh.everyAyahFolder}/${dhikr.everyAyahCode}.mp3"
-        } else {
-            dhikr.audioUrl
+        val (url, sourceLabel) = when {
+            dhikr.fullSurahNumber != null -> {
+                val surahPad = dhikr.fullSurahNumber.toString().padStart(3, '0')
+                "${sheikh.mp3QuranBaseUrl}/$surahPad.mp3" to sheikh.nameAr
+            }
+            dhikr.everyAyahCode != null -> {
+                "https://everyayah.com/data/${sheikh.everyAyahFolder}/${dhikr.everyAyahCode}.mp3" to sheikh.nameAr
+            }
+            else -> {
+                // Non-Quranic Prophetic adhkar always play exact matching Hisn Al-Muslim recording
+                dhikr.audioUrl to "الشيخ حمد الدريهم (حصن المسلم — مطابق للنص)"
+            }
         }
         return AudioTrack(
             id = "${trackIdPrefix}_${dhikr.id}",
             titleAr = dhikr.textAr.take(42),
             subtitleAr = "${dhikr.category.titleAr} • ${dhikr.referenceAr}",
-            reciterOrSourceAr = sheikh.nameAr,
+            reciterOrSourceAr = sourceLabel,
             category = AudioCategory.ADHKAR,
             streamUrl = url,
             isLiveRadio = false
@@ -174,8 +196,8 @@ object AdhkarRepository {
             "من قالها ثلاثاً حين يصبح وحين يمسي كفته من كل شيء.",
             "سورة الإخلاص",
             3,
-            audioUrl = "https://www.hisnmuslim.com/audio/ar/76.mp3",
-            everyAyahCode = "112001"
+            audioUrl = "https://server8.mp3quran.net/afs/112.mp3",
+            fullSurahNumber = 112
         ),
         DhikrItem(
             "m3", DhikrCategory.MORNING,
@@ -183,8 +205,8 @@ object AdhkarRepository {
             "المعوذات ثلاث مرات للحفظ والتحصين.",
             "سورة الفلق",
             3,
-            audioUrl = "https://www.hisnmuslim.com/audio/ar/76.mp3",
-            everyAyahCode = "113001"
+            audioUrl = "https://server8.mp3quran.net/afs/113.mp3",
+            fullSurahNumber = 113
         ),
         DhikrItem(
             "m4", DhikrCategory.MORNING,
@@ -192,8 +214,8 @@ object AdhkarRepository {
             "المعوذات ثلاث مرات للحفظ والتحصين.",
             "سورة الناس",
             3,
-            audioUrl = "https://www.hisnmuslim.com/audio/ar/76.mp3",
-            everyAyahCode = "114001"
+            audioUrl = "https://server8.mp3quran.net/afs/114.mp3",
+            fullSurahNumber = 114
         ),
         DhikrItem(
             "m5", DhikrCategory.MORNING,
@@ -238,9 +260,9 @@ object AdhkarRepository {
         // EVENING
         DhikrItem(
             "e1", DhikrCategory.EVENING,
-            "اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ ۚ لَا تَأْخُذُهُ سِنَةٌ وَلَا نَوْمٌ ۚ لَّهُ مَا فِي السَّمَاوَاتِ وَمَا فِي الْأَرْضِ...",
+            "اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ ۚ لَا تَأْخُذُهُ سِنَةٌ وَلَا نَوْمٌ ۚ لَّهُ مَا فِي السَّمَاوَاتِ وَمَا فِي الْأَرْضِ ۗ مَن ذَا الَّذِي يَشْفَعُ عِندَهُ إِلَّا بِإِذْنِهِ ۚ يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ ۖ وَلَا يُحِيطُونَ بِشَيْءٍ مِّنْ عِلْمِهِ إِلَّا بِمَا شَاءَ ۚ وَسِعَ كُرْسِيُّهُ السَّمَاوَاتِ وَالْأَرْضَ ۖ وَلَا يَئُودُهُ حِفْظُهُمَا ۚ وَهُوَ الْعَلِيُّ الْعَظِيمُ.",
             "من قالها حين يمسي أُجير من الجن حتى يصبح.",
-            "آية الكرسي - البقرة ٢٥٥",
+            "آية الكرسي - سورة البقرة ٢٥٥",
             1,
             audioUrl = "https://www.hisnmuslim.com/audio/ar/75.mp3",
             everyAyahCode = "002255"
@@ -291,8 +313,7 @@ object AdhkarRepository {
             "أدركته شفاعة النبي ﷺ يوم القيامة.",
             "رواه الطبراني",
             10,
-            audioUrl = "https://www.hisnmuslim.com/audio/ar/53.mp3",
-            everyAyahCode = "033056"
+            audioUrl = "https://www.hisnmuslim.com/audio/ar/53.mp3"
         ),
         // AFTER PRAYER
         DhikrItem(

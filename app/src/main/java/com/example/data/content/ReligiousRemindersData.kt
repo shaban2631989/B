@@ -1,6 +1,8 @@
 package com.example.data.content
 
+import android.net.Uri
 import androidx.annotation.DrawableRes
+import androidx.annotation.RawRes
 import com.example.R
 import com.example.data.audio.AudioCategory
 import com.example.data.audio.AudioTrack
@@ -10,6 +12,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.net.URLEncoder
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
@@ -20,7 +23,10 @@ data class MuezzinVoice(
     val mosqueOrStyleAr: String,
     val archiveCollectionId: String?,
     val fileKeyword: String?,
-    @DrawableRes val avatarDrawable: Int = R.drawable.img_sheikh_haramain_1798793957936
+    @DrawableRes val avatarDrawable: Int = R.drawable.img_sheikh_haramain_1798793957936,
+    @RawRes val rawResId: Int? = null,
+    val localFilePath: String? = null,
+    val isCustomImported: Boolean = false
 )
 
 enum class AdhanSoundMode(val titleAr: String, val descAr: String) {
@@ -94,32 +100,152 @@ data class ReligiousTickerItem(
 )
 
 object MuezzinCatalog {
-    val voices: List<MuezzinVoice> = listOf(
+    val bundledVoices: List<MuezzinVoice> = listOf(
+        MuezzinVoice(
+            id = "azan_001",
+            nameAr = "أذان خاشع ١ (صدى مسجد دافئ)",
+            mosqueOrStyleAr = "مدمج • يعمل بدون إنترنت",
+            archiveCollectionId = null,
+            fileKeyword = null,
+            avatarDrawable = R.drawable.img_sheikh_haramain_1798793957936,
+            rawResId = R.raw.azan_001
+        ),
+        MuezzinVoice(
+            id = "azan_002",
+            nameAr = "أذان مأذون ٢ (أداء كلاسيكي متزن)",
+            mosqueOrStyleAr = "مدمج • يعمل بدون إنترنت",
+            archiveCollectionId = null,
+            fileKeyword = null,
+            avatarDrawable = R.drawable.img_sheikh_azhar_1798793958103,
+            rawResId = R.raw.azan_002
+        ),
+        MuezzinVoice(
+            id = "azan_003",
+            nameAr = "أذان روحاني ٣ (مقام هادئ ومؤثر)",
+            mosqueOrStyleAr = "مدمج • يعمل بدون إنترنت",
+            archiveCollectionId = null,
+            fileKeyword = null,
+            avatarDrawable = R.drawable.img_sheikh_haramain_1798793957936,
+            rawResId = R.raw.azan_003
+        ),
+        MuezzinVoice(
+            id = "azan_004",
+            nameAr = "أذان حجازي ٤ (نبرة حرم رنانة)",
+            mosqueOrStyleAr = "مدمج • يعمل بدون إنترنت",
+            archiveCollectionId = null,
+            fileKeyword = null,
+            avatarDrawable = R.drawable.img_sheikh_haramain_1798793957936,
+            rawResId = R.raw.azan_004
+        ),
+        MuezzinVoice(
+            id = "azan_005",
+            nameAr = "أذان تراثي ٥ (تسجيل كلاسيكي عريق)",
+            mosqueOrStyleAr = "مدمج • يعمل بدون إنترنت",
+            archiveCollectionId = null,
+            fileKeyword = null,
+            avatarDrawable = R.drawable.img_sheikh_azhar_1798793958103,
+            rawResId = R.raw.azan_005
+        ),
+        MuezzinVoice(
+            id = "azan_006",
+            nameAr = "أذان وقور ٦ (صوت عميق وهادئ)",
+            mosqueOrStyleAr = "مدمج • يعمل بدون إنترنت",
+            archiveCollectionId = null,
+            fileKeyword = null,
+            avatarDrawable = R.drawable.img_sheikh_azhar_1798793958103,
+            rawResId = R.raw.azan_006
+        ),
+        MuezzinVoice(
+            id = "azan_007",
+            nameAr = "أذان مسجد ٧ (ترديد واضح مع صدى)",
+            mosqueOrStyleAr = "مدمج • يعمل بدون إنترنت",
+            archiveCollectionId = null,
+            fileKeyword = null,
+            avatarDrawable = R.drawable.img_hero_mosque,
+            rawResId = R.raw.azan_007
+        ),
+        MuezzinVoice(
+            id = "azan_008",
+            nameAr = "أذان متقن ٨ (ترتيل رصين ومنضبط)",
+            mosqueOrStyleAr = "مدمج • يعمل بدون إنترنت",
+            archiveCollectionId = null,
+            fileKeyword = null,
+            avatarDrawable = R.drawable.img_sheikh_haramain_1798793957936,
+            rawResId = R.raw.azan_008
+        ),
+        MuezzinVoice(
+            id = "azan_009",
+            nameAr = "أذان مهيب ٩ (نبرة عميقة مهيبة)",
+            mosqueOrStyleAr = "مدمج • يعمل بدون إنترنت",
+            archiveCollectionId = null,
+            fileKeyword = null,
+            avatarDrawable = R.drawable.img_sheikh_haramain_1798793957936,
+            rawResId = R.raw.azan_009
+        ),
+        MuezzinVoice(
+            id = "azan_010",
+            nameAr = "أذان شجي ١٠ (أداء عذب وواضح)",
+            mosqueOrStyleAr = "مدمج • يعمل بدون إنترنت",
+            archiveCollectionId = null,
+            fileKeyword = null,
+            avatarDrawable = R.drawable.img_sheikh_azhar_1798793958103,
+            rawResId = R.raw.azan_010
+        ),
+        MuezzinVoice(
+            id = "azan_011",
+            nameAr = "أذان شرقي ١١ (طراز مصري وشامي)",
+            mosqueOrStyleAr = "مدمج • يعمل بدون إنترنت",
+            archiveCollectionId = null,
+            fileKeyword = null,
+            avatarDrawable = R.drawable.img_sheikh_azhar_1798793958103,
+            rawResId = R.raw.azan_011
+        ),
+        MuezzinVoice(
+            id = "azan_012",
+            nameAr = "أذان صدى ١٢ (رنين واسع ومتوازن)",
+            mosqueOrStyleAr = "مدمج • يعمل بدون إنترنت",
+            archiveCollectionId = null,
+            fileKeyword = null,
+            avatarDrawable = R.drawable.img_hero_mosque,
+            rawResId = R.raw.azan_012
+        ),
+        MuezzinVoice(
+            id = "azan_013",
+            nameAr = "أذان ندي ١٣ (نقاء عالٍ وخشوع)",
+            mosqueOrStyleAr = "مدمج • يعمل بدون إنترنت",
+            archiveCollectionId = null,
+            fileKeyword = null,
+            avatarDrawable = R.drawable.img_sheikh_haramain_1798793957936,
+            rawResId = R.raw.azan_013
+        )
+    )
+
+    val voices: List<MuezzinVoice> = bundledVoices + listOf(
         MuezzinVoice(
             id = "makkah",
             nameAr = "أذان الحرم المكي (علي أحمد ملا)",
-            mosqueOrStyleAr = "المسجد الحرام • نبرة مكة المهيبة",
+            mosqueOrStyleAr = "المسجد الحرام • نبرة مكة المهيبة (عبر الإنترنت)",
             archiveCollectionId = "MakkahAzan",
             fileKeyword = "mp3"
         ),
         MuezzinVoice(
             id = "alafasy",
             nameAr = "الشيخ مشاري راشد العفاسي",
-            mosqueOrStyleAr = "صوت ندي خاشع • الكويت",
+            mosqueOrStyleAr = "صوت ندي خاشع • الكويت (عبر الإنترنت)",
             archiveCollectionId = "adhan.notifications",
             fileKeyword = "afasy"
         ),
         MuezzinVoice(
             id = "madinah",
             nameAr = "أذان المسجد النبوي الشريف",
-            mosqueOrStyleAr = "المدينة المنورة • روحانية هادئة",
+            mosqueOrStyleAr = "المدينة المنورة • روحانية هادئة (عبر الإنترنت)",
             archiveCollectionId = "Mp3CollectionAdzan",
             fileKeyword = "madinah"
         ),
         MuezzinVoice(
             id = "abdulbasit",
             nameAr = "الشيخ عبد الباسط عبد الصمد",
-            mosqueOrStyleAr = "الأسلوب المصري الكلاسيكي",
+            mosqueOrStyleAr = "الأسلوب المصري الكلاسيكي (عبر الإنترنت)",
             archiveCollectionId = "Mp3CollectionAdzan",
             fileKeyword = "abdul",
             avatarDrawable = R.drawable.img_sheikh_azhar_1798793958103
@@ -127,14 +253,14 @@ object MuezzinCatalog {
         MuezzinVoice(
             id = "aqsa",
             nameAr = "أذان المسجد الأقصى المبارك",
-            mosqueOrStyleAr = "القدس الشريف • مقام حجازي",
+            mosqueOrStyleAr = "القدس الشريف • مقام حجازي (عبر الإنترنت)",
             archiveCollectionId = "Mp3CollectionAdzan",
             fileKeyword = "aqsa",
             avatarDrawable = R.drawable.img_sheikh_azhar_1798793958103
         ),
         MuezzinVoice(
             id = "offline_tts",
-            nameAr = "نداء الأذان الصوتي (بدون إنترنت)",
+            nameAr = "نداء الأذان الصوتي (نطق آلي)",
             mosqueOrStyleAr = "يعمل دائماً بدون إنترنت",
             archiveCollectionId = null,
             fileKeyword = null,
@@ -144,9 +270,87 @@ object MuezzinCatalog {
 
     val preAdhanOptions: List<Int> = listOf(0, 5, 10, 15)
 
-    fun byId(id: String): MuezzinVoice = voices.firstOrNull { it.id == id } ?: voices.first()
+    fun allVoices(customVoices: List<MuezzinVoice> = emptyList()): List<MuezzinVoice> =
+        customVoices + voices
 
-    suspend fun resolveAdhanTrack(voice: MuezzinVoice): AudioTrack? = withContext(Dispatchers.IO) {
+    fun byId(id: String, customVoices: List<MuezzinVoice> = emptyList()): MuezzinVoice =
+        allVoices(customVoices).firstOrNull { it.id == id } ?: voices.first()
+
+    fun resolveOfflineUriString(voice: MuezzinVoice, packageName: String): String? {
+        val local = voice.localFilePath?.takeIf { it.isNotBlank() }
+        if (local != null) {
+            val file = File(local)
+            if (file.exists() && file.length() > 0L) {
+                return Uri.fromFile(file).toString()
+            }
+        }
+        val raw = voice.rawResId
+        if (raw != null && raw != 0) {
+            return "android.resource://$packageName/$raw"
+        }
+        return null
+    }
+
+    fun encodeCustomVoices(list: List<MuezzinVoice>): String {
+        val arr = JSONArray()
+        list.forEach { v ->
+            arr.put(JSONObject().apply {
+                put("id", v.id)
+                put("nameAr", v.nameAr)
+                put("styleAr", v.mosqueOrStyleAr)
+                put("localFilePath", v.localFilePath.orEmpty())
+            })
+        }
+        return arr.toString()
+    }
+
+    fun decodeCustomVoices(raw: String): List<MuezzinVoice> {
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val id = obj.optString("id").trim()
+                    val name = obj.optString("nameAr").trim()
+                    val path = obj.optString("localFilePath").trim()
+                    if (id.isEmpty() || name.isEmpty() || path.isEmpty()) continue
+                    add(
+                        MuezzinVoice(
+                            id = id,
+                            nameAr = name,
+                            mosqueOrStyleAr = obj.optString("styleAr").ifBlank { "ملف أذان مضاف • يعمل بدون إنترنت" },
+                            archiveCollectionId = null,
+                            fileKeyword = null,
+                            avatarDrawable = R.drawable.img_hero_mosque,
+                            rawResId = null,
+                            localFilePath = path,
+                            isCustomImported = true
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    suspend fun resolveAdhanTrack(
+        voice: MuezzinVoice,
+        packageName: String? = null
+    ): AudioTrack? = withContext(Dispatchers.IO) {
+        if (packageName != null) {
+            val offlineUri = resolveOfflineUriString(voice, packageName)
+            if (offlineUri != null) {
+                return@withContext AudioTrack(
+                    id = "adhan_offline_${voice.id}",
+                    titleAr = voice.nameAr,
+                    subtitleAr = voice.mosqueOrStyleAr,
+                    reciterOrSourceAr = if (voice.isCustomImported) "ملف أذان مضاف" else "أذان مدمج بدون إنترنت",
+                    category = AudioCategory.ADHKAR,
+                    streamUrl = offlineUri,
+                    isLiveRadio = false
+                )
+            }
+        }
         val collectionId = voice.archiveCollectionId ?: return@withContext null
         try {
             val client = OkHttpClient.Builder()
@@ -194,12 +398,52 @@ data class SalawatVoiceOption(
     val id: String,
     val nameAr: String,
     val styleAr: String,
-    val streamUrl: String,
-    @DrawableRes val avatarDrawable: Int = R.drawable.img_sheikh_haramain_1798793957936
+    val streamUrl: String = "",
+    @DrawableRes val avatarDrawable: Int = R.drawable.img_sheikh_haramain_1798793957936,
+    @RawRes val rawResId: Int? = null,
+    val isCustomImported: Boolean = false
 )
 
 object SalawatVoiceCatalog {
-    val voices: List<SalawatVoiceOption> = listOf(
+    val bundledVoices: List<SalawatVoiceOption> = listOf(
+        SalawatVoiceOption(
+            id = "salawat_bundled_01",
+            nameAr = "آية الصلاة على النبي ﷺ (إِنَّ اللَّهَ وَمَلَائِكَتَهُ...)",
+            styleAr = "ملف مدمج • تلاوة خاشعة بدون إنترنت",
+            avatarDrawable = R.drawable.img_hero_mosque,
+            rawResId = R.raw.salawat_01
+        ),
+        SalawatVoiceOption(
+            id = "salawat_bundled_02",
+            nameAr = "صلِّ على محمد (صدى هادئ)",
+            styleAr = "ملف مدمج • تذكير سريع بدون إنترنت",
+            avatarDrawable = R.drawable.img_hero_mosque,
+            rawResId = R.raw.salawat_02
+        ),
+        SalawatVoiceOption(
+            id = "salawat_bundled_03",
+            nameAr = "اللهم صلِّ وسلم على محمد وعلى آل محمد",
+            styleAr = "ملف مدمج • يعمل بدون إنترنت",
+            avatarDrawable = R.drawable.img_hero_mosque,
+            rawResId = R.raw.salawat_03
+        ),
+        SalawatVoiceOption(
+            id = "salawat_bundled_04",
+            nameAr = "اللهم صلِّ وسلم على نبينا محمد",
+            styleAr = "ملف مدمج • يعمل بدون إنترنت",
+            avatarDrawable = R.drawable.img_hero_mosque,
+            rawResId = R.raw.salawat_04
+        ),
+        SalawatVoiceOption(
+            id = "salawat_bundled_05",
+            nameAr = "اللهم صلِّ وسلم وبارك على سيدنا محمد",
+            styleAr = "ملف مدمج • تسجيل كامل بدون إنترنت",
+            avatarDrawable = R.drawable.img_hero_mosque,
+            rawResId = R.raw.salawat_05
+        )
+    )
+
+    val voices: List<SalawatVoiceOption> = bundledVoices + listOf(
         SalawatVoiceOption(
             id = "salawat_durayhem_ibrahim",
             nameAr = "الشيخ حمد الدريهم (الصلاة الإبراهيمية)",
@@ -293,8 +537,59 @@ object SalawatVoiceCatalog {
         )
     )
 
-    fun byId(id: String): SalawatVoiceOption =
-        voices.firstOrNull { it.id == id } ?: voices.first()
+    fun byId(id: String, customVoices: List<SalawatVoiceOption> = emptyList()): SalawatVoiceOption =
+        allVoices(customVoices).firstOrNull { it.id == id } ?: voices.first()
+
+    fun allVoices(customVoices: List<SalawatVoiceOption> = emptyList()): List<SalawatVoiceOption> =
+        customVoices + voices
+
+    fun resolveStreamUrl(voice: SalawatVoiceOption, packageName: String): String {
+        val resId = voice.rawResId
+        return if (resId != null && resId != 0) {
+            "android.resource://$packageName/$resId"
+        } else {
+            voice.streamUrl
+        }
+    }
+
+    fun encodeCustomVoices(list: List<SalawatVoiceOption>): String {
+        val arr = JSONArray()
+        list.forEach { v ->
+            arr.put(JSONObject().apply {
+                put("id", v.id)
+                put("nameAr", v.nameAr)
+                put("styleAr", v.styleAr)
+                put("streamUrl", v.streamUrl)
+            })
+        }
+        return arr.toString()
+    }
+
+    fun decodeCustomVoices(raw: String): List<SalawatVoiceOption> {
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val id = obj.optString("id").trim()
+                    val name = obj.optString("nameAr").trim()
+                    val url = obj.optString("streamUrl").trim()
+                    if (id.isEmpty() || name.isEmpty() || url.isEmpty()) continue
+                    add(
+                        SalawatVoiceOption(
+                            id = id,
+                            nameAr = name,
+                            styleAr = obj.optString("styleAr").ifBlank { "ملف صلاة مضاف • يعمل بدون إنترنت" },
+                            streamUrl = url,
+                            avatarDrawable = R.drawable.img_hero_mosque,
+                            isCustomImported = true
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
 }
 
 object SalawatCatalog {

@@ -10,10 +10,14 @@ import com.example.data.audio.AudioCategory
 import com.example.data.audio.AudioPlayerState
 import com.example.data.audio.AudioTrack
 import com.example.data.audio.IslamicAudioPlayer
+import com.example.data.audio.IptvSource
+import com.example.data.audio.IptvSourceType
 import com.example.data.audio.LiveChannelResolver
 import com.example.data.audio.M3uPlaylistParser
 import com.example.data.audio.MediaCatalog
 import com.example.data.audio.VideoItem
+import com.example.data.content.MuezzinVoice
+import com.example.data.content.SalawatVoiceOption
 import com.example.data.weather.CityWeatherState
 import com.example.data.weather.WeatherService
 import com.example.data.content.AdhanSoundMode
@@ -21,6 +25,7 @@ import com.example.data.content.AdhkarDisplayWhen
 import com.example.data.content.CustomAdhkarCatalog
 import com.example.data.content.DhikrOverrideConfig
 import com.example.data.content.EffectiveDhikrItem
+import com.example.data.content.IslamwebAudioRepository
 import com.example.data.content.MuezzinCatalog
 import com.example.data.content.NotificationDisplayStyle
 import com.example.data.content.SalawatCatalog
@@ -59,6 +64,8 @@ import com.example.data.quran.QuranAudioCacheManager
 import com.example.data.quran.QuranIndex
 import com.example.data.quran.QuranRepository
 import com.example.data.quran.QuranTvCatalog
+import com.example.data.quran.QuranWordTimingLoader
+import com.example.data.quran.WordSegment
 import com.example.data.quran.QuranTvVerseBoxStyle
 import com.example.data.quran.SurahLoadResult
 import com.example.data.quran.WordMeaningsStyle
@@ -79,6 +86,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Locale
 
 enum class MainTab(val titleAr: String) {
@@ -102,6 +110,7 @@ sealed class LibraryDestination {
     data object Tasbih : LibraryDestination()
     data object PrayerTimes : LibraryDestination()
     data object Bookmarks : LibraryDestination()
+    data object IslamwebAudio : LibraryDestination()
 }
 
 data class QuranReaderState(
@@ -148,7 +157,11 @@ data class QuranTvState(
     val cacheSizeText: String = "٠ ميجابايت",
     val customBackdropUri: String? = null,
     val statusBannerAr: String? = null,
-    val errorAr: String? = null
+    val errorAr: String? = null,
+    val isSmartTv: Boolean = false,
+    val wordHighlightEnabled: Boolean = true,
+    val currentWordIndex: Int = -1,
+    val wordSegmentsByAyah: Map<Int, List<WordSegment>> = emptyMap()
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -238,6 +251,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var qtvLoadedReciterId: String = ""
     private var qtvPrefetchJob: Job? = null
     private var qtvVisualTimerJob: Job? = null
+    private var qtvWordSyncJob: Job? = null
+    private var qtvWordSegmentsJob: Job? = null
     private var qtvBannerJob: Job? = null
     private var qtvPlayToken: Long = 0L
 
@@ -255,6 +270,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // Auto-sync live Quran & Islamic TV stream links in the background
         refreshLiveVideoChannels()
         refreshQuranTvCacheStats()
+
+        // 24/7 Automatic IPTV & live channels refresh loop
+        viewModelScope.launch {
+            delay(15_000L) // let preferences emit initial values first
+            while (isActive) {
+                val prefs = preferences.value
+                if (prefs.iptvAutoRefreshEnabled) {
+                    val now = System.currentTimeMillis()
+                    val globalIntervalMs = prefs.iptvRefreshIntervalHours.coerceIn(1, 24) * 3_600_000L
+                    if (now - prefs.iptvLastGlobalRefreshAt >= globalIntervalMs) {
+                        refreshLiveVideoChannels()
+                        runCatching { prefsRepo.setIptvLastGlobalRefreshAt(now) }
+                    }
+                    prefs.iptvSources
+                        .filter { it.autoRefreshEnabled }
+                        .forEach { src ->
+                            val srcIntervalMs = src.refreshIntervalHours.coerceIn(1, 24) * 3_600_000L
+                            if (now - src.lastUpdatedAt >= srcIntervalMs) {
+                                refreshIptvSourceInternal(src, showBanner = false)
+                            }
+                        }
+                }
+                delay(60_000L)
+            }
+        }
 
         // Keep prayer countdown ticking smoothly every second
         viewModelScope.launch {
@@ -483,10 +523,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun previewMuezzinVoice(muezzinId: String) {
-        val voice = MuezzinCatalog.byId(muezzinId)
+        val voice = MuezzinCatalog.byId(muezzinId, preferences.value.customMuezzinVoices)
         viewModelScope.launch {
             _adhanPreviewLoading.value = true
-            val track = MuezzinCatalog.resolveAdhanTrack(voice)
+            val track = MuezzinCatalog.resolveAdhanTrack(voice, appContext.packageName)
             _adhanPreviewLoading.value = false
             if (track != null) {
                 audioPlayer.play(track, listOf(track))
@@ -503,6 +543,63 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+
+    fun importCustomMuezzinAudio(uri: Uri, onResult: (String) -> Unit = {}) {
+        viewModelScope.launch {
+            runCatching {
+                val rawName = queryDisplayName(uri)
+                    ?.substringBeforeLast('.')
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "أذان مخصص"
+                val destFile = copyAudioUriToAppDir(uri, "custom_adhan", "azan_custom_${System.currentTimeMillis()}")
+                val voice = MuezzinVoice(
+                    id = "custom_azan_${System.currentTimeMillis()}",
+                    nameAr = rawName,
+                    mosqueOrStyleAr = "ملف صوتي مضاف • يعمل بدون إنترنت",
+                    archiveCollectionId = null,
+                    fileKeyword = null,
+                    rawResId = null,
+                    localFilePath = destFile.absolutePath,
+                    isCustomImported = true
+                )
+                prefsRepo.addCustomMuezzinVoice(voice)
+                onResult("تمت إضافة الأذان «$rawName» وتعيينه للمؤذن بنجاح.")
+            }.onFailure { err ->
+                onResult("تعذّر استيراد الملف الصوتي: ${err.localizedMessage ?: "تأكد من سلامة الملف"}")
+            }
+        }
+    }
+
+    fun removeCustomMuezzinVoice(voiceId: String) {
+        viewModelScope.launch {
+            val target = preferences.value.customMuezzinVoices.firstOrNull { it.id == voiceId }
+            target?.localFilePath?.let { path ->
+                runCatching { File(path).delete() }
+            }
+            prefsRepo.removeCustomMuezzinVoice(voiceId)
+        }
+    }
+
+    private suspend fun copyAudioUriToAppDir(uri: Uri, dirName: String, baseFileName: String): File =
+        withContext(Dispatchers.IO) {
+            val ext = queryDisplayName(uri)
+                ?.substringAfterLast('.', "")
+                ?.lowercase()
+                ?.takeIf { it in setOf("mp3", "m4a", "wav", "ogg", "aac", "flac") }
+                ?: "mp3"
+            val dir = File(appContext.filesDir, dirName).apply { if (!exists()) mkdirs() }
+            val dest = File(dir, "$baseFileName.$ext")
+            val input = appContext.contentResolver.openInputStream(uri)
+                ?: throw IllegalStateException("تعذّر فتح الملف الصوتي")
+            input.use { src ->
+                dest.outputStream().use { out -> src.copyTo(out) }
+            }
+            if (!dest.exists() || dest.length() == 0L) {
+                throw IllegalStateException("الملف الصوتي فارغ")
+            }
+            dest
+        }
 
     fun setAdhanSoundMode(mode: AdhanSoundMode) {
         viewModelScope.launch { prefsRepo.setAdhanSoundMode(mode) }
@@ -595,23 +692,67 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun previewSalawatVoice(formulaId: String? = null, voiceIdOverride: String? = null) {
         val prefs = preferences.value
         val formula = SalawatCatalog.byId(formulaId ?: prefs.salawatFormulaId, prefs.salawatOverrides)
-        val voice = SalawatVoiceCatalog.byId(voiceIdOverride ?: prefs.salawatVoiceId)
+        val voice = SalawatVoiceCatalog.byId(voiceIdOverride ?: prefs.salawatVoiceId, prefs.customSalawatVoices)
         val humanTrack = AudioTrack(
             id = "salawat_human_${voice.id}_${formula.id}",
             titleAr = "صلِّ على النبي ﷺ: ${formula.textAr.take(36)}",
             subtitleAr = voice.styleAr,
-            reciterOrSourceAr = "${voice.nameAr} • تسجيل بشري حقيقي",
+            reciterOrSourceAr = when {
+                voice.rawResId != null -> "${voice.nameAr} • مدمج بدون إنترنت"
+                voice.isCustomImported -> "${voice.nameAr} • ملف مضاف"
+                else -> "${voice.nameAr} • تسجيل بشري حقيقي"
+            },
             category = AudioCategory.ADHKAR,
-            streamUrl = voice.streamUrl,
+            streamUrl = SalawatVoiceCatalog.resolveStreamUrl(voice, appContext.packageName),
             isLiveRadio = false
         )
         playTrack(humanTrack, listOf(humanTrack))
     }
 
+    fun importCustomSalawatAudio(uri: Uri, onResult: (String) -> Unit = {}) {
+        viewModelScope.launch {
+            runCatching {
+                val rawName = queryDisplayName(uri)
+                    ?.substringBeforeLast('.')
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "صلاة على النبي ﷺ مخصصة"
+                val destFile = copyAudioUriToAppDir(uri, "custom_salawat", "salawat_custom_${System.currentTimeMillis()}")
+                val voice = SalawatVoiceOption(
+                    id = "custom_salawat_${System.currentTimeMillis()}",
+                    nameAr = rawName,
+                    styleAr = "ملف صوتي مضاف • يعمل بدون إنترنت",
+                    streamUrl = Uri.fromFile(destFile).toString(),
+                    isCustomImported = true
+                )
+                prefsRepo.addCustomSalawatVoice(voice)
+                onResult("تمت إضافة صوت الصلاة «$rawName» وتفعيله بنجاح.")
+            }.onFailure { err ->
+                onResult("تعذّر استيراد ملف الصوت: ${err.localizedMessage ?: "تأكد من سلامة الملف"}")
+            }
+        }
+    }
+
+    fun removeCustomSalawatVoice(voiceId: String) {
+        viewModelScope.launch {
+            val target = preferences.value.customSalawatVoices.firstOrNull { it.id == voiceId }
+            target?.streamUrl?.let { url ->
+                if (url.startsWith("file://")) {
+                    runCatching { Uri.parse(url).path?.let { File(it).delete() } }
+                }
+            }
+            prefsRepo.removeCustomSalawatVoice(voiceId)
+        }
+    }
+
     fun saveSalawatOfflineAudio(formulaId: String, onComplete: (String) -> Unit) {
         val prefs = preferences.value
         val formula = SalawatCatalog.byId(formulaId, prefs.salawatOverrides)
-        val voice = SalawatVoiceCatalog.byId(prefs.salawatVoiceId)
+        val voice = SalawatVoiceCatalog.byId(prefs.salawatVoiceId, prefs.customSalawatVoices)
+        if (voice.rawResId != null || voice.isCustomImported) {
+            onComplete("صوت «${voice.nameAr}» محفوظ بالفعل داخل التطبيق ويعمل بدون إنترنت.")
+            return
+        }
         val humanTrack = AudioTrack(
             id = "salawat_human_${voice.id}_${formula.id}",
             titleAr = "صلِّ على النبي ﷺ: ${formula.textAr.take(36)}",
@@ -1148,28 +1289,169 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun importIptvFromUrl(url: String, customLabel: String? = null) {
         val cleanUrl = url.trim()
         if (cleanUrl.isBlank()) return
+        val label = customLabel?.trim()?.takeIf { it.isNotBlank() }
+            ?: Uri.parse(cleanUrl).lastPathSegment?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }
+            ?: "قائمة IPTV"
+        val source = IptvSource(
+            id = "src_${System.currentTimeMillis()}",
+            name = label,
+            url = cleanUrl,
+            type = IptvSourceType.M3U_URL,
+            refreshIntervalHours = preferences.value.iptvRefreshIntervalHours,
+            autoRefreshEnabled = preferences.value.iptvAutoRefreshEnabled
+        )
         viewModelScope.launch {
-            _isImportingIptv.value = true
-            _iptvImportStatus.value = "جاري جلب قائمة IPTV / M3U من الرابط..."
+            refreshIptvSourceInternal(source, showBanner = true, selectFirstChannel = true)
+        }
+    }
+
+    fun addXtreamIptvSource(
+        name: String,
+        serverUrl: String,
+        username: String,
+        password: String,
+        outputFormat: String = "m3u8"
+    ) {
+        viewModelScope.launch {
             runCatching {
-                val label = customLabel?.trim()?.takeIf { it.isNotBlank() }
-                    ?: Uri.parse(cleanUrl).lastPathSegment?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }
-                    ?: "قائمة IPTV"
-                val rawText = M3uPlaylistParser.fetchRemotePlaylist(cleanUrl)
-                val parsed = M3uPlaylistParser.parse(rawText, playlistLabel = label)
-                if (parsed.channels.isEmpty()) {
-                    _iptvImportStatus.value = "لم يتم العثور على قنوات صالحة في هذا الرابط."
-                } else {
-                    prefsRepo.addImportedIptvChannels(parsed.channels)
+                val generatedUrl = M3uPlaylistParser.buildXtreamM3uUrl(
+                    serverUrl = serverUrl,
+                    username = username,
+                    password = password,
+                    outputFormat = outputFormat
+                )
+                val label = name.trim().ifBlank { "حساب Xtream IPTV" }
+                val source = IptvSource(
+                    id = "xtream_${System.currentTimeMillis()}",
+                    name = label,
+                    url = generatedUrl,
+                    type = IptvSourceType.XTREAM,
+                    serverUrl = serverUrl.trim(),
+                    username = username.trim(),
+                    password = password.trim(),
+                    outputFormat = outputFormat,
+                    refreshIntervalHours = preferences.value.iptvRefreshIntervalHours,
+                    autoRefreshEnabled = preferences.value.iptvAutoRefreshEnabled
+                )
+                refreshIptvSourceInternal(source, showBanner = true, selectFirstChannel = true)
+            }.onFailure { err ->
+                _iptvImportStatus.value = err.localizedMessage ?: "بيانات حساب Xtream IPTV غير مكتملة."
+            }
+        }
+    }
+
+    fun refreshIptvSource(sourceId: String) {
+        val source = preferences.value.iptvSources.firstOrNull { it.id == sourceId } ?: return
+        viewModelScope.launch {
+            refreshIptvSourceInternal(source, showBanner = true, selectFirstChannel = false)
+        }
+    }
+
+    fun refreshAllIptvSources() {
+        val sources = preferences.value.iptvSources
+        viewModelScope.launch {
+            refreshLiveVideoChannels()
+            if (sources.isEmpty()) {
+                _iptvImportStatus.value = "تم تحديث روابط القنوات الأساسية بنجاح."
+                return@launch
+            }
+            _isImportingIptv.value = true
+            var updatedTotal = 0
+            for (src in sources) {
+                val ok = refreshIptvSourceInternal(src, showBanner = false, selectFirstChannel = false)
+                if (ok) updatedTotal++
+            }
+            prefsRepo.setIptvLastGlobalRefreshAt(System.currentTimeMillis())
+            _iptvImportStatus.value = "تم تحديث $updatedTotal من ${sources.size} مصادر IPTV."
+            _isImportingIptv.value = false
+        }
+    }
+
+    private suspend fun refreshIptvSourceInternal(
+        source: IptvSource,
+        showBanner: Boolean,
+        selectFirstChannel: Boolean = false
+    ): Boolean {
+        if (showBanner) {
+            _isImportingIptv.value = true
+            _iptvImportStatus.value = "جاري تحديث قائمة «${source.name}»..."
+        }
+        return try {
+            val rawText = M3uPlaylistParser.fetchRemotePlaylist(source.url)
+            val parsed = M3uPlaylistParser.parse(
+                rawContent = rawText,
+                playlistLabel = source.name,
+                sourcePlaylistId = source.id
+            )
+            if (parsed.channels.isEmpty()) {
+                prefsRepo.upsertIptvSource(
+                    source.copy(
+                        lastUpdatedAt = System.currentTimeMillis(),
+                        channelCount = 0,
+                        lastError = "لم يتم العثور على قنوات صالحة"
+                    )
+                )
+                if (showBanner) {
+                    _iptvImportStatus.value = "لم يتم العثور على قنوات صالحة في «${source.name}»."
+                }
+                false
+            } else {
+                prefsRepo.replaceIptvChannelsForSource(source.id, parsed.channels)
+                prefsRepo.upsertIptvSource(
+                    source.copy(
+                        lastUpdatedAt = System.currentTimeMillis(),
+                        channelCount = parsed.channels.size,
+                        lastError = null
+                    )
+                )
+                if (selectFirstChannel) {
                     selectVideo(parsed.channels.first())
                     _mediaSubTab.value = 0
                     _selectedTab.value = MainTab.MEDIA
-                    _iptvImportStatus.value = "تم استيراد ${parsed.channels.size} قناة من رابط «$label»."
                 }
-            }.onFailure { err ->
-                _iptvImportStatus.value = "تعذّر جلب الرابط: ${err.localizedMessage ?: "تحقق من اتصال الإنترنت والرابط"}"
+                if (showBanner) {
+                    _iptvImportStatus.value = "تم حفظ وتحديث ${parsed.channels.size} قناة من «${source.name}» (يتحدث تلقائياً كل ${source.refreshIntervalHours} ساعة)."
+                }
+                true
             }
-            _isImportingIptv.value = false
+        } catch (err: Exception) {
+            prefsRepo.upsertIptvSource(
+                source.copy(
+                    lastError = err.localizedMessage ?: "تعذّر الاتصال بالمصدر"
+                )
+            )
+            if (showBanner) {
+                _iptvImportStatus.value = "تعذّر تحديث «${source.name}»: ${err.localizedMessage ?: "تحقق من الرابط والإنترنت"}"
+            }
+            false
+        } finally {
+            if (showBanner) {
+                _isImportingIptv.value = false
+            }
+        }
+    }
+
+    fun removeIptvSource(sourceId: String) {
+        viewModelScope.launch {
+            prefsRepo.removeIptvSourceAndChannels(sourceId)
+            if (_activeVideo.value?.sourcePlaylistId == sourceId) {
+                _activeVideo.value = _resolvedBaseChannels.value.firstOrNull()
+            }
+            _iptvImportStatus.value = "تم حذف مصدر IPTV وقنواته."
+        }
+    }
+
+    fun setIptvAutoRefresh(enabled: Boolean, intervalHours: Int) {
+        viewModelScope.launch {
+            prefsRepo.setIptvAutoRefresh(enabled, intervalHours)
+            preferences.value.iptvSources.forEach { src ->
+                prefsRepo.upsertIptvSource(
+                    src.copy(
+                        autoRefreshEnabled = enabled,
+                        refreshIntervalHours = intervalHours.coerceIn(1, 24)
+                    )
+                )
+            }
         }
     }
 
@@ -1204,10 +1486,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun clearImportedIptvChannels() {
         viewModelScope.launch {
             prefsRepo.clearImportedIptvChannels()
+            preferences.value.iptvSources.forEach { prefsRepo.removeIptvSourceAndChannels(it.id) }
             if (_activeVideo.value?.isCustomImported == true) {
                 _activeVideo.value = _resolvedBaseChannels.value.firstOrNull()
             }
-            _iptvImportStatus.value = "تم مسح جميع قنوات قوائم IPTV / M3U المضافة."
+            _iptvImportStatus.value = "تم مسح جميع قنوات ومصادر IPTV / M3U المضافة."
         }
     }
 
@@ -1269,7 +1552,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             audioPlayer.togglePlayPause()
         }
         val current = _quranTvState.value
-        _quranTvState.update { it.copy(isOpen = true, isFullscreen = false, isBackgroundActive = false) }
+        val tvMode = QuranWordTimingLoader.isSmartTvDevice(appContext)
+        _quranTvState.update {
+            it.copy(
+                isOpen = true,
+                isFullscreen = tvMode || it.isFullscreen,
+                isSmartTv = tvMode,
+                wordHighlightEnabled = preferences.value.qtvWordHighlightEnabled,
+                isBackgroundActive = false
+            )
+        }
         refreshQuranTvCacheStats()
         if (current.verses.isEmpty()) {
             loadQuranTvSurah(
@@ -1277,9 +1569,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 targetAyahNumber = 1,
                 autoPlay = true
             )
-        } else if (!current.isPlaying) {
-            _quranTvState.update { it.copy(isPlaying = true) }
-            playQuranTvCurrentAyah()
+        } else {
+            if (!current.isPlaying) {
+                _quranTvState.update { it.copy(isPlaying = true) }
+                playQuranTvCurrentAyah()
+            }
+            fetchQuranTvWordSegments(current.surahNumber, current.reciterId)
+            startQuranTvWordSyncLoop()
         }
     }
 
@@ -1453,6 +1749,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { prefsRepo.setQtvBackdropDim(clamped) }
     }
 
+    fun setQtvWordHighlightEnabled(enabled: Boolean) {
+        _quranTvState.update {
+            it.copy(
+                wordHighlightEnabled = enabled,
+                currentWordIndex = if (enabled) it.currentWordIndex else -1
+            )
+        }
+        viewModelScope.launch { prefsRepo.setQtvWordHighlightEnabled(enabled) }
+    }
+
+    fun importIslamwebAudioFromUrl(
+        rawUrl: String,
+        playlistTitleOverride: String = "",
+        onResult: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = IslamwebAudioRepository.importAudioListFromUrl(
+                rawUrl = rawUrl,
+                playlistTitleOverride = playlistTitleOverride.ifBlank { null }
+            )
+            result.onSuccess { imported ->
+                prefsRepo.addIslamwebImportedItems(imported.items)
+                onResult("تم استيراد ${imported.items.size} ملفاً صوتياً من «${imported.playlistTitleAr}» بترتيبها.")
+            }.onFailure { err ->
+                onResult(err.localizedMessage ?: "تعذّر استيراد الصوتيات من هذا الرابط.")
+            }
+        }
+    }
+
+    fun removeIslamwebImportedItem(itemId: String) {
+        viewModelScope.launch {
+            prefsRepo.removeIslamwebImportedItem(itemId)
+        }
+    }
+
     // Cross-App Page Editing & Ordering Actions
     fun updatePageLayout(transform: (PageLayoutConfig) -> PageLayoutConfig) {
         viewModelScope.launch { prefsRepo.updatePageLayout(transform) }
@@ -1468,9 +1799,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val surah = QuranIndex.byNumber(state.surahNumber)
         qtvLoadedReciterId = ""
         _quranTvState.update {
-            it.copy(reciterId = reciter.id, isPlaying = true, isOfflineVisualMode = false)
+            it.copy(
+                reciterId = reciter.id,
+                isPlaying = true,
+                isOfflineVisualMode = false,
+                currentWordIndex = 0,
+                wordSegmentsByAyah = emptyMap()
+            )
         }
         showQuranTvBanner("${surah.nameAr} • الشيخ ${reciter.nameAr}")
+        fetchQuranTvWordSegments(state.surahNumber, reciter.id)
         if (state.verses.isNotEmpty()) {
             playQuranTvCurrentAyah()
         }
@@ -1528,10 +1866,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             verses = res.verses,
                             tafsirByAyah = res.tafsirByAyah,
                             currentAyahIndex = idx,
+                            currentWordIndex = 0,
+                            wordSegmentsByAyah = emptyMap(),
                             isPlaying = autoPlay,
                             errorAr = null
                         )
                     }
+                    fetchQuranTvWordSegments(surah.number, reciter.id)
                     val canStart = autoPlay && (_quranTvState.value.isOpen || _quranTvState.value.playInBackground)
                     if (canStart) {
                         playQuranTvCurrentAyah()
@@ -1798,8 +2139,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 exo.prepare()
                 exo.playWhenReady = true
             }
+            startQuranTvWordSyncLoop()
         }.onFailure {
             startQuranTvOfflineVisualTimer(token)
+        }
+    }
+
+    private fun fetchQuranTvWordSegments(surahNumber: Int, reciterId: String) {
+        qtvWordSegmentsJob?.cancel()
+        qtvWordSegmentsJob = viewModelScope.launch {
+            val segments = QuranWordTimingLoader.fetchSurahWordSegments(surahNumber, reciterId)
+            val st = _quranTvState.value
+            if (st.surahNumber == surahNumber && st.reciterId == reciterId && segments.isNotEmpty()) {
+                _quranTvState.update { it.copy(wordSegmentsByAyah = segments) }
+            }
+        }
+    }
+
+    private fun startQuranTvWordSyncLoop() {
+        qtvWordSyncJob?.cancel()
+        qtvWordSyncJob = viewModelScope.launch {
+            while (true) {
+                delay(65L)
+                val st = _quranTvState.value
+                if (!st.isOpen || !st.isPlaying || !st.wordHighlightEnabled) {
+                    continue
+                }
+                val ayah = st.verses.getOrNull(st.currentAyahIndex) ?: continue
+                val exo = qtvExoPlayer ?: continue
+                if (st.isOfflineVisualMode) continue
+                val posMs = runCatching { exo.currentPosition }.getOrDefault(0L).coerceAtLeast(0L)
+                val durMs = runCatching { exo.duration }.getOrDefault(0L)
+                val apiSegs = st.wordSegmentsByAyah[ayah.numberInSurah]
+                val targetWordIdx = if (!apiSegs.isNullOrEmpty()) {
+                    QuranWordTimingLoader.findActiveWordIndex(apiSegs, posMs)
+                } else if (durMs > 0L) {
+                    val words = QuranWordTimingLoader.splitAyahWords(ayah.textAr)
+                    val est = QuranWordTimingLoader.estimateWordSegments(words, durMs)
+                    QuranWordTimingLoader.findActiveWordIndex(est, posMs)
+                } else {
+                    0
+                }
+                if (targetWordIdx != st.currentWordIndex) {
+                    _quranTvState.update { it.copy(currentWordIndex = targetWordIdx) }
+                }
+            }
         }
     }
 
@@ -1844,6 +2228,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun releaseQuranTvPlayer() {
         qtvPlayToken++
         qtvVisualTimerJob?.cancel()
+        qtvWordSyncJob?.cancel()
+        qtvWordSegmentsJob?.cancel()
         qtvPrefetchJob?.cancel()
         qtvBannerJob?.cancel()
         releaseQuranTvPlayerInstanceOnly()

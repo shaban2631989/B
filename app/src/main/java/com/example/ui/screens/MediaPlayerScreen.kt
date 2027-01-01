@@ -31,8 +31,10 @@ import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SmartDisplay
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -40,12 +42,14 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,6 +69,8 @@ import com.example.data.audio.AudioCategory
 import com.example.data.audio.AudioEqPreset
 import com.example.data.audio.AudioPlayerState
 import com.example.data.audio.AudioTrack
+import com.example.data.audio.IptvSource
+import com.example.data.audio.M3uPlaylistParser
 import com.example.data.audio.MediaCatalog
 import com.example.data.audio.VideoChannelCategory
 import com.example.data.audio.VideoItem
@@ -101,6 +107,11 @@ fun MediaPlayerScreen(
     onDismissIptvStatus: () -> Unit = {},
     onImportIptvFile: (Uri, String?) -> Unit = { _, _ -> },
     onImportIptvUrl: (String, String?) -> Unit = { _, _ -> },
+    onAddXtreamIptv: (String, String, String, String, String) -> Unit = { _, _, _, _, _ -> },
+    onRefreshIptvSource: (String) -> Unit = {},
+    onRefreshAllIptvSources: () -> Unit = {},
+    onRemoveIptvSource: (String) -> Unit = {},
+    onSetIptvAutoRefresh: (Boolean, Int) -> Unit = { _, _ -> },
     onImportIptvRawText: (String, String?) -> Unit = { _, _ -> },
     onRemoveImportedIptv: (String) -> Unit = {},
     onClearImportedIptv: () -> Unit = {},
@@ -327,7 +338,104 @@ fun MediaPlayerScreen(
                                 Icon(Icons.Rounded.PlaylistAdd, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
                             }
-                            Text("إضافة ملف قنوات M3U / IPTV (ملف أو رابط)")
+                            Text("إضافة IPTV / M3U أو حساب Xtream (تحديث ٢٤/٧)")
+                        }
+
+                        // Saved IPTV Sources & 24/7 Auto-Refresh Manager Card
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Sync,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Column {
+                                            Text(
+                                                "تحديث القنوات و IPTV على مدار الساعة",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                if (prefs.iptvAutoRefreshEnabled)
+                                                    "مفعّل تلقائياً كل ${prefs.iptvRefreshIntervalHours.toArabicDigits()} ساعات"
+                                                else
+                                                    "التحديث التلقائي متوقف",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    Switch(
+                                        checked = prefs.iptvAutoRefreshEnabled,
+                                        onCheckedChange = { enabled ->
+                                            onSetIptvAutoRefresh(enabled, prefs.iptvRefreshIntervalHours)
+                                        },
+                                        modifier = Modifier.testTag("iptv_auto_refresh_switch")
+                                    )
+                                }
+
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    items(M3uPlaylistParser.refreshIntervalOptionsHours) { hours ->
+                                        FilterChip(
+                                            selected = prefs.iptvRefreshIntervalHours == hours,
+                                            onClick = { onSetIptvAutoRefresh(true, hours) },
+                                            label = {
+                                                Text(
+                                                    if (hours == 1) "كل ساعة"
+                                                    else "كل ${hours.toArabicDigits()} س"
+                                                )
+                                            },
+                                            modifier = Modifier.testTag("iptv_interval_$hours")
+                                        )
+                                    }
+                                }
+
+                                OutlinedButton(
+                                    onClick = onRefreshAllIptvSources,
+                                    enabled = !isImportingIptv && !isSyncingChannels,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("iptv_refresh_all_btn")
+                                ) {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("تحديث جميع القنوات ومصادر IPTV الآن")
+                                }
+
+                                if (prefs.iptvSources.isNotEmpty()) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                    Text(
+                                        "مصادر IPTV المحفوظة (${prefs.iptvSources.size.toArabicDigits()}):",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    prefs.iptvSources.forEach { src ->
+                                        IptvSourceRow(
+                                            source = src,
+                                            onRefresh = { onRefreshIptvSource(src.id) },
+                                            onDelete = { onRemoveIptvSource(src.id) }
+                                        )
+                                    }
+                                }
+                            }
                         }
 
                         if (!iptvImportStatus.isNullOrBlank()) {
@@ -684,48 +792,57 @@ fun MediaPlayerScreen(
     }
 
     if (showIptvImportDialog) {
-        var importMode by remember { mutableIntStateOf(0) } // 0 = File, 1 = URL, 2 = Raw Text
+        var importMode by remember { mutableIntStateOf(1) } // 0 = File, 1 = URL, 2 = Xtream, 3 = Raw Text
         var iptvUrlInput by remember { mutableStateOf("") }
         var iptvRawText by remember { mutableStateOf("") }
+        var xtreamServer by remember { mutableStateOf("") }
+        var xtreamUser by remember { mutableStateOf("") }
+        var xtreamPass by remember { mutableStateOf("") }
+        var xtreamFormat by remember { mutableStateOf("m3u8") }
         AlertDialog(
             onDismissRequest = { showIptvImportDialog = false },
-            title = { Text("إضافة ملف قنوات M3U و IPTV") },
+            title = { Text("إضافة IPTV أو ملف M3U") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        FilterChip(
-                            selected = importMode == 0,
-                            onClick = { importMode = 0 },
-                            label = { Text("ملف", maxLines = 1) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("iptv_mode_file")
-                        )
-                        FilterChip(
-                            selected = importMode == 1,
-                            onClick = { importMode = 1 },
-                            label = { Text("رابط", maxLines = 1) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("iptv_mode_url")
-                        )
-                        FilterChip(
-                            selected = importMode == 2,
-                            onClick = { importMode = 2 },
-                            label = { Text("نص M3U", maxLines = 1) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("iptv_mode_text")
-                        )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item {
+                            FilterChip(
+                                selected = importMode == 1,
+                                onClick = { importMode = 1 },
+                                label = { Text("رابط M3U", maxLines = 1) },
+                                modifier = Modifier.testTag("iptv_mode_url")
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = importMode == 2,
+                                onClick = { importMode = 2 },
+                                label = { Text("حساب Xtream", maxLines = 1) },
+                                modifier = Modifier.testTag("iptv_mode_xtream")
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = importMode == 0,
+                                onClick = { importMode = 0 },
+                                label = { Text("ملف", maxLines = 1) },
+                                modifier = Modifier.testTag("iptv_mode_file")
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = importMode == 3,
+                                onClick = { importMode = 3 },
+                                label = { Text("نص M3U", maxLines = 1) },
+                                modifier = Modifier.testTag("iptv_mode_text")
+                            )
+                        }
                     }
 
                     OutlinedTextField(
                         value = pendingIptvLabel,
                         onValueChange = { pendingIptvLabel = it },
-                        label = { Text("اسم المجموعة / القائمة (اختياري)") },
+                        label = { Text("اسم القائمة أو الاشتراك (اختياري)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -759,6 +876,53 @@ fun MediaPlayerScreen(
                                     .fillMaxWidth()
                                     .testTag("iptv_url_input")
                             )
+                            Text(
+                                text = "يتم حفظ الرابط وتحديث قنواته تلقائياً على مدار الساعة.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        2 -> {
+                            OutlinedTextField(
+                                value = xtreamServer,
+                                onValueChange = { xtreamServer = it },
+                                label = { Text("عنوان الخادم (Server URL)") },
+                                placeholder = { Text("http://server.com:8080") },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("iptv_xtream_server")
+                            )
+                            OutlinedTextField(
+                                value = xtreamUser,
+                                onValueChange = { xtreamUser = it },
+                                label = { Text("اسم المستخدم (Username)") },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("iptv_xtream_user")
+                            )
+                            OutlinedTextField(
+                                value = xtreamPass,
+                                onValueChange = { xtreamPass = it },
+                                label = { Text("كلمة المرور (Password)") },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("iptv_xtream_pass")
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = xtreamFormat == "m3u8",
+                                    onClick = { xtreamFormat = "m3u8" },
+                                    label = { Text("HLS (m3u8)") }
+                                )
+                                FilterChip(
+                                    selected = xtreamFormat == "ts",
+                                    onClick = { xtreamFormat = "ts" },
+                                    label = { Text("MPEG-TS (ts)") }
+                                )
+                            }
                         }
                         else -> {
                             OutlinedTextField(
@@ -777,32 +941,55 @@ fun MediaPlayerScreen(
                 }
             },
             confirmButton = {
-                if (importMode == 1) {
-                    val clean = iptvUrlInput.trim()
-                    Button(
-                        onClick = {
-                            onImportIptvUrl(clean, pendingIptvLabel.takeIf { it.isNotBlank() })
-                            showIptvImportDialog = false
-                            pendingIptvLabel = ""
-                        },
-                        enabled = clean.startsWith("http://", ignoreCase = true) ||
-                            clean.startsWith("https://", ignoreCase = true),
-                        modifier = Modifier.testTag("iptv_confirm_url_btn")
-                    ) {
-                        Text("استيراد")
+                when (importMode) {
+                    1 -> {
+                        val clean = iptvUrlInput.trim()
+                        Button(
+                            onClick = {
+                                onImportIptvUrl(clean, pendingIptvLabel.takeIf { it.isNotBlank() })
+                                showIptvImportDialog = false
+                                pendingIptvLabel = ""
+                            },
+                            enabled = clean.startsWith("http://", ignoreCase = true) ||
+                                clean.startsWith("https://", ignoreCase = true),
+                            modifier = Modifier.testTag("iptv_confirm_url_btn")
+                        ) {
+                            Text("حفظ وتشغيل")
+                        }
                     }
-                } else if (importMode == 2) {
-                    Button(
-                        onClick = {
-                            onImportIptvRawText(iptvRawText, pendingIptvLabel.takeIf { it.isNotBlank() })
-                            showIptvImportDialog = false
-                            pendingIptvLabel = ""
-                        },
-                        enabled = iptvRawText.isNotBlank(),
-                        modifier = Modifier.testTag("iptv_confirm_text_btn")
-                    ) {
-                        Text("إضافة القنوات")
+                    2 -> {
+                        Button(
+                            onClick = {
+                                onAddXtreamIptv(
+                                    pendingIptvLabel,
+                                    xtreamServer,
+                                    xtreamUser,
+                                    xtreamPass,
+                                    xtreamFormat
+                                )
+                                showIptvImportDialog = false
+                                pendingIptvLabel = ""
+                            },
+                            enabled = xtreamServer.isNotBlank() && xtreamUser.isNotBlank() && xtreamPass.isNotBlank(),
+                            modifier = Modifier.testTag("iptv_confirm_xtream_btn")
+                        ) {
+                            Text("اتصال وحفظ")
+                        }
                     }
+                    3 -> {
+                        Button(
+                            onClick = {
+                                onImportIptvRawText(iptvRawText, pendingIptvLabel.takeIf { it.isNotBlank() })
+                                showIptvImportDialog = false
+                                pendingIptvLabel = ""
+                            },
+                            enabled = iptvRawText.isNotBlank(),
+                            modifier = Modifier.testTag("iptv_confirm_text_btn")
+                        ) {
+                            Text("إضافة القنوات")
+                        }
+                    }
+                    else -> Unit
                 }
             },
             dismissButton = {
@@ -928,6 +1115,82 @@ private fun VideoListRow(
                 contentDescription = "تشغيل الفيديو",
                 tint = MaterialTheme.colorScheme.primary
             )
+        }
+    }
+}
+
+@Composable
+private fun IptvSourceRow(
+    source: IptvSource,
+    onRefresh: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val updatedText = if (source.lastUpdatedAt > 0L) {
+        val elapsedMin = ((System.currentTimeMillis() - source.lastUpdatedAt) / 60_000L).coerceAtLeast(0L)
+        when {
+            elapsedMin < 1L -> "محدّث الآن"
+            elapsedMin < 60L -> "قبل ${elapsedMin.toInt().toArabicDigits()} د"
+            else -> "قبل ${(elapsedMin / 60L).toInt().toArabicDigits()} س"
+        }
+    } else {
+        "بانتظار التحديث"
+    }
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = source.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${source.type.titleAr} • ${source.channelCount.toArabicDigits()} قناة • $updatedText",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                source.lastError?.let { err ->
+                    Text(
+                        text = "تنبيه: $err",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            IconButton(
+                onClick = onRefresh,
+                modifier = Modifier.testTag("refresh_iptv_source_${source.id}")
+            ) {
+                Icon(
+                    Icons.Rounded.Refresh,
+                    contentDescription = "تحديث المصدر",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier.testTag("delete_iptv_source_${source.id}")
+            ) {
+                Icon(
+                    Icons.Rounded.DeleteOutline,
+                    contentDescription = "حذف المصدر",
+                    tint = MaterialTheme.colorScheme.error
+                )
+            }
         }
     }
 }

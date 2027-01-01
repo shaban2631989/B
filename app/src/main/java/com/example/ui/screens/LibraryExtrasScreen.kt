@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
@@ -33,6 +36,7 @@ import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
@@ -440,10 +444,20 @@ fun PrayerTimesDetailScreen(
     onSetSinglePrayerNotify: (String, Boolean) -> Unit,
     onSelectMuezzin: (String) -> Unit,
     onPreviewMuezzin: (String) -> Unit,
+    onImportCustomMuezzinAudio: (Uri, (String) -> Unit) -> Unit = { _, _ -> },
+    onRemoveCustomMuezzinVoice: (String) -> Unit = {},
     onOpenMuezzinSettings: () -> Unit,
     onBack: () -> Unit
 ) {
     var showMapPicker by remember { mutableStateOf(false) }
+    var muezzinStatus by remember { mutableStateOf<String?>(null) }
+    val muezzinPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            onImportCustomMuezzinAudio(uri) { msg -> muezzinStatus = msg }
+        }
+    }
     if (showMapPicker) {
         MapLocationPickerDialog(
             initialLatitude = schedule.city.latitude,
@@ -497,10 +511,32 @@ fun PrayerTimesDetailScreen(
             }
 
             item {
-                Text("صوت المؤذن:", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                val allMuezzins = remember(prefs.customMuezzinVoices) {
+                    MuezzinCatalog.allVoices(prefs.customMuezzinVoices)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        "صوت المؤذن (${allMuezzins.size.toArabicDigits()} أصوات):",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    OutlinedButton(onClick = { muezzinPicker.launch(arrayOf("audio/*")) }) {
+                        Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("إضافة أذان")
+                    }
+                }
+                muezzinStatus?.let { msg ->
+                    Spacer(Modifier.height(4.dp))
+                    Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
                 Spacer(Modifier.height(6.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(MuezzinCatalog.voices, key = { it.id }) { voice ->
+                    items(allMuezzins, key = { it.id }) { voice ->
                         FilterChip(
                             selected = voice.id == prefs.selectedMuezzinId,
                             onClick = { onSelectMuezzin(voice.id) },
@@ -523,7 +559,7 @@ fun PrayerTimesDetailScreen(
                     onClick = { onPreviewMuezzin(prefs.selectedMuezzinId) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    val activeMuezzin = MuezzinCatalog.byId(prefs.selectedMuezzinId)
+                    val activeMuezzin = MuezzinCatalog.byId(prefs.selectedMuezzinId, prefs.customMuezzinVoices)
                     Row(
                         modifier = Modifier.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -540,6 +576,11 @@ fun PrayerTimesDetailScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("سماع صوت المؤذن المختار", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             Text(activeMuezzin.nameAr, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (activeMuezzin.isCustomImported) {
+                            IconButton(onClick = { onRemoveCustomMuezzinVoice(activeMuezzin.id) }) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف الأذان المضاف", tint = MaterialTheme.colorScheme.error)
+                            }
                         }
                         Icon(Icons.Rounded.PlayArrow, contentDescription = "تشغيل", tint = MaterialTheme.colorScheme.primary)
                     }

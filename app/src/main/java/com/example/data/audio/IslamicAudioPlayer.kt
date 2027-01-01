@@ -101,11 +101,14 @@ class IslamicAudioPlayer(
                 )
             }
 
-            val isContentUri = track.streamUrl.startsWith("content://")
-            val localEntity = if (isContentUri) null else withContext(Dispatchers.IO) { dao.getDownloadedAudio(track.id) }
+            val isUriSource = track.streamUrl.startsWith("content://") ||
+                track.streamUrl.startsWith("android.resource://") ||
+                track.streamUrl.startsWith("file://")
+            val isDirectLocalFile = !isUriSource && track.streamUrl.startsWith("/") && File(track.streamUrl).exists()
+            val localEntity = if (isUriSource || isDirectLocalFile) null else withContext(Dispatchers.IO) { dao.getDownloadedAudio(track.id) }
             val localFile = localEntity?.let { File(it.localFilePath) }
-            val useOffline = isContentUri || (localFile != null && localFile.exists() && localFile.length() > 1024L)
-            val source = if (!isContentUri && localFile != null && localFile.exists() && localFile.length() > 1024L) {
+            val useOffline = isUriSource || isDirectLocalFile || (localFile != null && localFile.exists() && localFile.length() > 1024L)
+            val source = if (!isUriSource && !isDirectLocalFile && localFile != null && localFile.exists() && localFile.length() > 1024L) {
                 localFile.absolutePath
             } else {
                 track.streamUrl
@@ -165,7 +168,10 @@ class IslamicAudioPlayer(
                         }
                         true
                     }
-                    if (source.startsWith("content://")) {
+                    if (source.startsWith("content://") ||
+                        source.startsWith("android.resource://") ||
+                        source.startsWith("file://")
+                    ) {
                         setDataSource(context, Uri.parse(source))
                     } else {
                         setDataSource(source)

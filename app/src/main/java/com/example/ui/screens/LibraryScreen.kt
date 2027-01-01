@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -32,10 +33,13 @@ import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.Flare
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.HistoryEdu
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RecordVoiceOver
@@ -49,6 +53,7 @@ import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -138,6 +143,10 @@ fun LibraryScreen(
     onSetSinglePrayerNotify: (String, Boolean) -> Unit,
     onSelectMuezzin: (String) -> Unit,
     onPreviewMuezzin: (String) -> Unit,
+    onImportCustomMuezzinAudio: (Uri, (String) -> Unit) -> Unit = { _, _ -> },
+    onRemoveCustomMuezzinVoice: (String) -> Unit = {},
+    onImportIslamwebUrl: (String, String, (String) -> Unit) -> Unit = { _, _, _ -> },
+    onRemoveIslamwebItem: (String) -> Unit = {},
     onOpenSettingsTab: () -> Unit,
     onUpdatePageLayout: ((PageLayoutConfig) -> PageLayoutConfig) -> Unit = {},
     onResetPageLayout: () -> Unit = {}
@@ -158,8 +167,11 @@ fun LibraryScreen(
             initialTab = destination.initialTab,
             prefs = prefs,
             playerState = playerState,
+            downloadedAudio = downloadedAudio,
+            downloadProgress = downloadProgress,
             onOpenSettings = onOpenSettingsTab,
             onPlayTrack = onPlayTrack,
+            onDownloadTrack = onDownloadTrack,
             onToggleAudioPlayPause = onToggleAudioPlayPause,
             onSkipNextAudio = onSkipNextAudio,
             onSkipPrevAudio = onSkipPrevAudio,
@@ -231,6 +243,8 @@ fun LibraryScreen(
             onSetSinglePrayerNotify = onSetSinglePrayerNotify,
             onSelectMuezzin = onSelectMuezzin,
             onPreviewMuezzin = onPreviewMuezzin,
+            onImportCustomMuezzinAudio = onImportCustomMuezzinAudio,
+            onRemoveCustomMuezzinVoice = onRemoveCustomMuezzinVoice,
             onOpenMuezzinSettings = onOpenSettingsTab,
             onBack = onBack
         )
@@ -239,6 +253,19 @@ fun LibraryScreen(
             onOpenSurah = onOpenSurah,
             onOpenDestination = onNavigate,
             onRemoveBookmark = { b -> onToggleBookmark(b.id, b.category, b.titleAr, b.subtitleAr) },
+            onBack = onBack
+        )
+        LibraryDestination.IslamwebAudio -> IslamwebAudioScreen(
+            importedItems = prefs.islamwebImportedItems,
+            downloadedAudio = downloadedAudio,
+            downloadProgress = downloadProgress,
+            playerState = playerState,
+            onPlayTrack = onPlayTrack,
+            onTogglePlayPause = onToggleAudioPlayPause,
+            onDownloadTrack = onDownloadTrack,
+            onDownloadAllTracks = onDownloadAllTracks,
+            onImportFromUrl = onImportIslamwebUrl,
+            onRemoveImportedItem = onRemoveIslamwebItem,
             onBack = onBack
         )
     }
@@ -263,7 +290,8 @@ private fun LibraryHubScreen(
 ) {
     var isEditMode by remember { mutableStateOf(false) }
     val rawCards = listOf(
-        LibraryItemCard("adhkar", "أذكار الصباح والمساء", "تعديل الأذكار، أذكار مضافة، وتوقيت خاص لكل ذكر", Icons.Rounded.Flare, MaterialTheme.colorScheme.secondary, LibraryDestination.Adhkar(0)),
+        LibraryItemCard("islamweb_audio", "صوتيات إسلام ويب", "قوائم وملفات مرتبة • استيراد روابط وتنزيل بدون إنترنت", Icons.Rounded.LibraryMusic, Color(0xFF0A7E64), LibraryDestination.IslamwebAudio),
+        LibraryItemCard("adhkar", "أذكار الصباح والمساء", "مشغل وتنزيل صوتي لكل ذكر مطابق للنص المكتوب", Icons.Rounded.Flare, MaterialTheme.colorScheme.secondary, LibraryDestination.Adhkar(0)),
         LibraryItemCard("offline_audio", "صوتيات المكتبة بدون إنترنت", "تحميل التلاوات والرقية والمحاضرات والأذان للهاتف ($downloadedCount)", Icons.Rounded.DownloadForOffline, Color(0xFF0E7490), LibraryDestination.OfflineAudio),
         LibraryItemCard("lectures", "محاضرات وخطب المشايخ", "١٤ عالماً وداعية • خطب جمعة ودروس صوتية ومكتوبة", Icons.Rounded.RecordVoiceOver, Color(0xFF0E6B5C), LibraryDestination.Lectures),
         LibraryItemCard("stories", "قصص الأنبياء", "١٤ قصة قرآنية مع العبر والدروس المستفادة", Icons.Rounded.AutoStories, Color(0xFF8B5E1A), LibraryDestination.Stories),
@@ -488,8 +516,11 @@ private fun AdhkarReaderScreen(
     initialTab: Int,
     prefs: UserPreferences,
     playerState: AudioPlayerState,
+    downloadedAudio: List<DownloadedAudioEntity>,
+    downloadProgress: Map<String, Int>,
     onOpenSettings: () -> Unit,
     onPlayTrack: (AudioTrack, List<AudioTrack>) -> Unit,
+    onDownloadTrack: (AudioTrack) -> Unit,
     onToggleAudioPlayPause: () -> Unit,
     onSkipNextAudio: () -> Unit,
     onSkipPrevAudio: () -> Unit,
@@ -518,9 +549,18 @@ private fun AdhkarReaderScreen(
             enabledList
         }
     }
-    val orderedTracks = remember(entries, selectedSheikhId) {
+    val downloadedById = remember(downloadedAudio) {
+        downloadedAudio.associateBy { it.trackId }
+    }
+    val baseTracks = remember(entries, selectedSheikhId) {
         entries.map { entry ->
             AdhkarRepository.resolveDhikrTrack(entry.item, selectedSheikhId, trackIdPrefix = "dhikr")
+        }
+    }
+    val orderedTracks = remember(baseTracks, downloadedById) {
+        baseTracks.map { base ->
+            val local = downloadedById[base.id]
+            if (local != null) base.copy(streamUrl = local.localFilePath) else base
         }
     }
     val activeDhikrIndex = remember(playerState.currentTrack?.id, entries) {
@@ -862,6 +902,118 @@ private fun AdhkarReaderScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        // Inline Audio Player & Offline Download Bar inside every written Dhikr
+                        val dhikrBaseTrack = baseTracks.getOrNull(index)
+                        val dhikrPlayableTrack = orderedTracks.getOrNull(index)
+                        val isDhikrDownloaded = dhikrBaseTrack != null && downloadedById.containsKey(dhikrBaseTrack.id)
+                        val dhikrDlPct = dhikrBaseTrack?.let { downloadProgress[it.id] }
+                        val audioProgress = if (isSeqPlaying && playerState.durationMs > 0L) {
+                            (playerState.positionMs.toFloat() / playerState.durationMs.toFloat()).coerceIn(0f, 1f)
+                        } else 0f
+
+                        Spacer(Modifier.height(10.dp))
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isSeqPlaying) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isSeqPlaying) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                                else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    IconButton(
+                                        onClick = {
+                                            if (isSeqPlaying) {
+                                                onToggleAudioPlayPause()
+                                            } else if (dhikrPlayableTrack != null) {
+                                                val subQueue = orderedTracks.drop(index) + orderedTracks.take(index)
+                                                onPlayTrack(dhikrPlayableTrack, subQueue)
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("play_dhikr_${dhikr.id}")
+                                    ) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(34.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = if (isSeqPlaying && isCategoryPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                                    contentDescription = "تشغيل صوت الذكر",
+                                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Spacer(Modifier.width(4.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = dhikrBaseTrack?.reciterOrSourceAr ?: selectedSheikh.nameAr,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = when {
+                                                isDhikrDownloaded -> "محفوظ على الجهاز • يعمل بدون إنترنت"
+                                                isSeqPlaying && playerState.durationMs > 0L -> "جاري التشغيل • مطابق للنص المكتوب"
+                                                else -> "استمع أو نزّل الملف الصوتي للذكر"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isDhikrDownloaded) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (dhikrDlPct != null) {
+                                        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                                            CircularProgressIndicator(
+                                                progress = { dhikrDlPct / 100f },
+                                                modifier = Modifier.size(20.dp),
+                                                strokeWidth = 2.5.dp
+                                            )
+                                        }
+                                    } else if (dhikrBaseTrack != null) {
+                                        IconButton(
+                                            onClick = {
+                                                if (!isDhikrDownloaded) {
+                                                    onDownloadTrack(dhikrBaseTrack)
+                                                }
+                                            },
+                                            modifier = Modifier.testTag("download_dhikr_${dhikr.id}")
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isDhikrDownloaded) Icons.Rounded.OfflinePin else Icons.Rounded.Download,
+                                                contentDescription = "تنزيل صوت الذكر بدون إنترنت",
+                                                tint = if (isDhikrDownloaded) SuccessGreen else MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                }
+                                if (isSeqPlaying) {
+                                    LinearProgressIndicator(
+                                        progress = { audioProgress },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                                            .height(4.dp)
+                                            .clip(RoundedCornerShape(3.dp)),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+
                         Spacer(Modifier.height(10.dp))
                         LinearProgressIndicator(
                             progress = { (count.toFloat() / dhikr.targetCount).coerceIn(0f, 1f) },
@@ -877,36 +1029,11 @@ private fun AdhkarReaderScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                IconButton(
-                                    onClick = {
-                                        if (isSeqPlaying) {
-                                            onToggleAudioPlayPause()
-                                        } else {
-                                            orderedTracks.getOrNull(index)?.let { target ->
-                                                val subQueue = orderedTracks.drop(index) + orderedTracks.take(index)
-                                                onPlayTrack(target, subQueue)
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier.testTag("play_dhikr_${dhikr.id}")
-                                ) {
-                                    Icon(
-                                        imageVector = if (isSeqPlaying && isCategoryPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                        contentDescription = "استماع للتسجيل بصوت ${selectedSheikh.nameAr}",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                                Text(
-                                    text = "${count.toArabicDigits()} / ${dhikr.targetCount.toArabicDigits()}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (done) SuccessGreen else MaterialTheme.colorScheme.primary
-                                )
-                            }
+                            Text(
+                                text = "${count.toArabicDigits()} / ${dhikr.targetCount.toArabicDigits()}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (done) SuccessGreen else MaterialTheme.colorScheme.primary
+                            )
                             if (done) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(18.dp))
@@ -914,7 +1041,7 @@ private fun AdhkarReaderScreen(
                                     Text("مكتمل", style = MaterialTheme.typography.labelMedium, color = SuccessGreen)
                                 }
                             } else {
-                                Text("اضغط للعد أو استمع", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                Text("اضغط على البطاقة للعد", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
                             }
                         }
                     }

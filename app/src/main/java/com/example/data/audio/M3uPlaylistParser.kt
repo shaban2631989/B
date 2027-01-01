@@ -6,8 +6,30 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
+
+enum class IptvSourceType(val titleAr: String) {
+    M3U_URL("رابط M3U / IPTV"),
+    XTREAM("حساب Xtream Codes")
+}
+
+data class IptvSource(
+    val id: String,
+    val name: String,
+    val url: String,
+    val type: IptvSourceType = IptvSourceType.M3U_URL,
+    val serverUrl: String = "",
+    val username: String = "",
+    val password: String = "",
+    val outputFormat: String = "m3u8",
+    val refreshIntervalHours: Int = 6,
+    val autoRefreshEnabled: Boolean = true,
+    val lastUpdatedAt: Long = 0L,
+    val channelCount: Int = 0,
+    val lastError: String? = null
+)
 
 data class ParsedPlaylistResult(
     val channels: List<VideoItem>,
@@ -19,8 +41,11 @@ data class ParsedPlaylistResult(
  * 1) Standard #EXTM3U / #EXTINF lines (with tvg-name, tvg-logo, group-title, #EXTGRP)
  * 2) IPTV plain-text lists ("Channel Name,http://...", "Channel Name|http://...", or bare stream URLs)
  * 3) JSON .iptv channel arrays or objects ({ "channels": [...] } / [{ "name": "...", "url": "..." }])
+ * Also manages Xtream Codes M3U URL generation and persistent IptvSource serialization.
  */
 object M3uPlaylistParser {
+
+    val refreshIntervalOptionsHours: List<Int> = listOf(1, 3, 6, 12, 24)
 
     private val httpClient by lazy {
         OkHttpClient.Builder()
@@ -33,9 +58,37 @@ object M3uPlaylistParser {
 
     private val supportedSchemes = listOf("http://", "https://", "rtmp://", "rtsp://", "mms://")
 
+    fun buildXtreamM3uUrl(
+        serverUrl: String,
+        username: String,
+        password: String,
+        outputFormat: String = "m3u8"
+    ): String {
+        val rawServer = serverUrl.trim().trimEnd('/')
+        require(rawServer.isNotBlank()) { "يرجى إدخال عنوان خادم IPTV" }
+        val cleanUser = username.trim()
+        require(cleanUser.isNotBlank()) { "يرجى إدخال اسم المستخدم" }
+        val cleanPass = password.trim()
+        require(cleanPass.isNotBlank()) { "يرجى إدخال كلمة المرور" }
+
+        val normalizedServer = when {
+            rawServer.startsWith("http://", ignoreCase = true) ||
+                rawServer.startsWith("https://", ignoreCase = true) -> rawServer
+            else -> "http://$rawServer"
+        }.substringBefore("/get.php").trimEnd('/')
+
+        val encUser = URLEncoder.encode(cleanUser, "UTF-8")
+        val encPass = URLEncoder.encode(cleanPass, "UTF-8")
+        val safeFmt = outputFormat.lowercase().takeIf { it == "ts" || it == "m3u8" } ?: "m3u8"
+        return "$normalizedServer/get.php?username=$encUser&password=$encPass&type=m3u_plus&output=$safeFmt"
+    }
+
     suspend fun fetchRemotePlaylist(playlistUrl: String): String = withContext(Dispatchers.IO) {
         val cleanUrl = playlistUrl.trim()
-        require(cleanUrl.startsWith("http://", ignoreCase = true) || cleanUrl.startsWith("https://", ignoreCase = true)) {
+        require(
+            cleanUrl.startsWith("http://", ignoreCase = true) ||
+                cleanUrl.startsWith("https://", ignoreCase = true)
+        ) {
             "الرابط يجب أن يبدأ بـ http:// أو https://"
         }
         val req = Request.Builder()
@@ -52,15 +105,16 @@ object M3uPlaylistParser {
 
     fun parse(
         rawContent: String,
-        playlistLabel: String = "ملف IPTV / M3U"
+        playlistLabel: String = "ملف IPTV / M3U",
+        sourcePlaylistId: String? = null
     ): ParsedPlaylistResult {
         val cleaned = rawContent.removePrefix("\uFEFF").trim()
         if (cleaned.isEmpty()) return ParsedPlaylistResult(emptyList(), 0)
 
         val label = playlistLabel.trim().ifBlank { "ملف IPTV / M3U" }
         val entries = when {
-            cleaned.startsWith("[") || cleaned.startsWith("{") -> parseJsonIptv(cleaned, label)
-            else -> parseM3uOrPlainText(cleaned, label)
+            cleaned.startsWith("[") || cleaned.startsWith("{") -> parseJsonIptv(cleaned, label, sourcePlaylistId)
+            else -> parseM3uOrPlainText(cleaned, label, sourcePlaylistId)
         }
 
         val accepted = mutableListOf<VideoItem>()
@@ -79,7 +133,11 @@ object M3uPlaylistParser {
         return ParsedPlaylistResult(channels = accepted, filteredCount = filteredOut)
     }
 
-    private fun parseM3uOrPlainText(content: String, playlistLabel: String): List<VideoItem> {
+    private fun parseM3uOrPlainText(
+        content: String,
+        playlistLabel: String,
+        sourcePlaylistId: String?
+    ): List<VideoItem> {
         val result = mutableListOf<VideoItem>()
         var pendingTitle: String? = null
         var pendingGroup: String? = null
@@ -91,9 +149,7 @@ object M3uPlaylistParser {
             if (line.isEmpty()) return@forEach
 
             when {
-                line.startsWith("#EXTM3U", ignoreCase = true) -> {
-                    // Header line — reset nothing
-                }
+                line.startsWith("#EXTM3U", ignoreCase = true) -> Unit
                 line.startsWith("#EXTINF", ignoreCase = true) -> {
                     val info = parseExtInfLine(line)
                     pendingTitle = info.title
@@ -104,9 +160,7 @@ object M3uPlaylistParser {
                     val grp = line.substringAfter(':').trim()
                     if (grp.isNotBlank()) pendingGroup = grp
                 }
-                line.startsWith("#") -> {
-                    // Skip other directives (#EXTVLCOPT, #KODIPROP, comments) while preserving pending EXTINF
-                }
+                line.startsWith("#") -> Unit
                 hasStreamScheme(line) -> {
                     val splitPair = splitInlineNameAndUrl(line)
                     val streamUrl = splitPair.second
@@ -120,7 +174,8 @@ object M3uPlaylistParser {
                             url = streamUrl,
                             group = group,
                             playlistLabel = playlistLabel,
-                            logoUrl = pendingLogo
+                            logoUrl = pendingLogo,
+                            sourcePlaylistId = sourcePlaylistId
                         )
                     )
                     pendingTitle = null
@@ -133,7 +188,11 @@ object M3uPlaylistParser {
         return result
     }
 
-    private fun parseJsonIptv(jsonText: String, playlistLabel: String): List<VideoItem> {
+    private fun parseJsonIptv(
+        jsonText: String,
+        playlistLabel: String,
+        sourcePlaylistId: String?
+    ): List<VideoItem> {
         return runCatching {
             val array = when {
                 jsonText.startsWith("[") -> JSONArray(jsonText)
@@ -170,7 +229,8 @@ object M3uPlaylistParser {
                             url = url,
                             group = group,
                             playlistLabel = playlistLabel,
-                            logoUrl = logo
+                            logoUrl = logo,
+                            sourcePlaylistId = sourcePlaylistId
                         )
                     )
                 }
@@ -185,7 +245,6 @@ object M3uPlaylistParser {
     )
 
     private fun parseExtInfLine(line: String): ExtInfMeta {
-        // Find the comma outside double quotes that separates attributes from display title
         var inQuotes = false
         var splitIdx = -1
         for (i in line.indices) {
@@ -246,7 +305,8 @@ object M3uPlaylistParser {
         url: String,
         group: String,
         playlistLabel: String,
-        logoUrl: String?
+        logoUrl: String?,
+        sourcePlaylistId: String?
     ): VideoItem {
         val cleanUrl = url.trim()
         val cleanTitle = title.trim()
@@ -255,7 +315,7 @@ object M3uPlaylistParser {
             cleanUrl.endsWith(".mkv", ignoreCase = true) ||
             cleanUrl.endsWith(".mp3", ignoreCase = true)
         return VideoItem(
-            id = "iptv_$idHash",
+            id = "iptv_${sourcePlaylistId ?: "local"}_$idHash",
             titleAr = cleanTitle,
             subtitleAr = if (group != playlistLabel) "$group • $playlistLabel" else "$playlistLabel • بث مباشر",
             sourceAr = "IPTV / M3U",
@@ -263,7 +323,8 @@ object M3uPlaylistParser {
             category = VideoChannelCategory.CUSTOM_IPTV,
             isLive = !isVod,
             logoUrl = logoUrl,
-            isCustomImported = true
+            isCustomImported = true,
+            sourcePlaylistId = sourcePlaylistId
         )
     }
 
@@ -278,6 +339,7 @@ object M3uPlaylistParser {
                 .put("streamUrl", item.streamUrl)
                 .put("isLive", item.isLive)
                 .put("logoUrl", item.logoUrl.orEmpty())
+                .put("sourcePlaylistId", item.sourcePlaylistId.orEmpty())
             arr.put(obj)
         }
         return arr.toString()
@@ -304,7 +366,66 @@ object M3uPlaylistParser {
                             category = VideoChannelCategory.CUSTOM_IPTV,
                             isLive = obj.optBoolean("isLive", true),
                             logoUrl = obj.optString("logoUrl").takeIf { it.isNotBlank() },
-                            isCustomImported = true
+                            isCustomImported = true,
+                            sourcePlaylistId = obj.optString("sourcePlaylistId").takeIf { it.isNotBlank() }
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun encodeIptvSources(sources: List<IptvSource>): String {
+        val arr = JSONArray()
+        sources.forEach { src ->
+            arr.put(
+                JSONObject()
+                    .put("id", src.id)
+                    .put("name", src.name)
+                    .put("url", src.url)
+                    .put("type", src.type.name)
+                    .put("serverUrl", src.serverUrl)
+                    .put("username", src.username)
+                    .put("password", src.password)
+                    .put("outputFormat", src.outputFormat)
+                    .put("refreshIntervalHours", src.refreshIntervalHours)
+                    .put("autoRefreshEnabled", src.autoRefreshEnabled)
+                    .put("lastUpdatedAt", src.lastUpdatedAt)
+                    .put("channelCount", src.channelCount)
+                    .put("lastError", src.lastError.orEmpty())
+            )
+        }
+        return arr.toString()
+    }
+
+    fun decodeIptvSources(json: String): List<IptvSource> {
+        if (json.isBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(json)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val id = obj.optString("id").trim()
+                    val url = obj.optString("url").trim()
+                    if (id.isEmpty() || url.isEmpty()) continue
+                    val typeName = obj.optString("type")
+                    val type = IptvSourceType.entries.firstOrNull { it.name == typeName }
+                        ?: IptvSourceType.M3U_URL
+                    add(
+                        IptvSource(
+                            id = id,
+                            name = obj.optString("name").ifBlank { "قائمة IPTV" },
+                            url = url,
+                            type = type,
+                            serverUrl = obj.optString("serverUrl"),
+                            username = obj.optString("username"),
+                            password = obj.optString("password"),
+                            outputFormat = obj.optString("outputFormat").ifBlank { "m3u8" },
+                            refreshIntervalHours = obj.optInt("refreshIntervalHours", 6).coerceIn(1, 24),
+                            autoRefreshEnabled = obj.optBoolean("autoRefreshEnabled", true),
+                            lastUpdatedAt = obj.optLong("lastUpdatedAt", 0L),
+                            channelCount = obj.optInt("channelCount", 0).coerceAtLeast(0),
+                            lastError = obj.optString("lastError").takeIf { it.isNotBlank() }
                         )
                     )
                 }

@@ -44,6 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,6 +77,7 @@ fun LibraryOfflineAudioScreen(
     onDeleteDownloaded: (DownloadedAudioEntity) -> Unit,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
     var selectedSection by remember { mutableIntStateOf(0) }
     val sections = listOf(
         "الكل والرقية والأدعية",
@@ -97,8 +99,8 @@ fun LibraryOfflineAudioScreen(
         scholarTracks = loadedLectures
 
         val loadedAdhan = buildList {
-            for (voice in MuezzinCatalog.voices.filter { it.archiveCollectionId != null }) {
-                MuezzinCatalog.resolveAdhanTrack(voice)?.let { add(it) }
+            for (voice in MuezzinCatalog.allVoices(prefs.customMuezzinVoices).filter { it.rawResId != null || it.localFilePath != null || it.archiveCollectionId != null }) {
+                MuezzinCatalog.resolveAdhanTrack(voice, context.packageName)?.let { add(it) }
             }
         }
         adhanTracks = loadedAdhan

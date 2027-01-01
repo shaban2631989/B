@@ -8,19 +8,27 @@ import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.util.TimeZone
+import com.example.data.audio.IptvSource
 import com.example.data.audio.M3uPlaylistParser
 import com.example.data.audio.VideoItem
 import com.example.data.content.AdhanSoundMode
 import com.example.data.content.AdhkarDisplayWhen
 import com.example.data.content.CustomAdhkarCatalog
 import com.example.data.content.DhikrOverrideConfig
+import com.example.data.content.IslamwebAudioItem
+import com.example.data.content.IslamwebAudioRepository
+import com.example.data.content.MuezzinCatalog
+import com.example.data.content.MuezzinVoice
 import com.example.data.content.NotificationDisplayStyle
 import com.example.data.content.SalawatCatalog
 import com.example.data.content.SalawatFormulaOverride
 import com.example.data.content.SalawatStartMode
+import com.example.data.content.SalawatVoiceCatalog
+import com.example.data.content.SalawatVoiceOption
 import com.example.data.content.TickerContentType
 import com.example.data.content.TickerPosition
 import com.example.data.content.TickerShape
@@ -59,7 +67,8 @@ data class UserPreferences(
     val totalTasbihCount: Int = 0,
     val selectedReciterId: String = "alafasy",
     // Muezzin & Adhan Display Settings
-    val selectedMuezzinId: String = "makkah",
+    val selectedMuezzinId: String = "azan_001",
+    val customMuezzinVoices: List<MuezzinVoice> = emptyList(),
     val adhanSoundMode: AdhanSoundMode = AdhanSoundMode.FULL_ADHAN,
     val preAdhanMinutes: Int = 0,
     val adhanDisplayStyle: NotificationDisplayStyle = NotificationDisplayStyle.EXPANDED_CARD,
@@ -71,7 +80,8 @@ data class UserPreferences(
     // Salawat ("صلِّ على النبي ﷺ") Settings
     val salawatEnabled: Boolean = true,
     val salawatFormulaId: String = "salawat_1",
-    val salawatVoiceId: String = "salawat_durayhem_ibrahim",
+    val salawatVoiceId: String = "salawat_bundled_01",
+    val customSalawatVoices: List<SalawatVoiceOption> = emptyList(),
     val salawatIntervalMinutes: Int = 30,
     val salawatSoundEnabled: Boolean = true,
     val salawatVolume: Float = 0.85f,
@@ -126,8 +136,15 @@ data class UserPreferences(
     val qtvBackdropMotionSpeed: Float = 1.0f,
     val qtvBackdropId: String = "clouds",
     val qtvBackdropDim: Float = 0.45f,
-    // Imported M3U / IPTV Channels
-    val importedIptvChannels: List<VideoItem> = emptyList()
+    val qtvWordHighlightEnabled: Boolean = true,
+    // Imported M3U / IPTV Channels & 24/7 Auto-Refresh Sources
+    val importedIptvChannels: List<VideoItem> = emptyList(),
+    val iptvSources: List<IptvSource> = emptyList(),
+    val iptvAutoRefreshEnabled: Boolean = true,
+    val iptvRefreshIntervalHours: Int = 6,
+    val iptvLastGlobalRefreshAt: Long = 0L,
+    // Imported Islamweb Audio Lists
+    val islamwebImportedItems: List<IslamwebAudioItem> = emptyList()
 )
 
 class AppPreferences(private val context: Context) {
@@ -220,8 +237,16 @@ class AppPreferences(private val context: Context) {
         val QTV_MOTION_SPEED = floatPreferencesKey("qtv_motion_speed")
         val QTV_BACKDROP_ID = stringPreferencesKey("qtv_backdrop_id")
         val QTV_BACKDROP_DIM = floatPreferencesKey("qtv_backdrop_dim")
-        // Imported M3U / IPTV Channels
+        val QTV_WORD_HIGHLIGHT = booleanPreferencesKey("qtv_word_highlight")
+        // Imported M3U / IPTV Channels & Custom Audio Voices
         val IMPORTED_IPTV_JSON = stringPreferencesKey("imported_iptv_json")
+        val IPTV_SOURCES_JSON = stringPreferencesKey("iptv_sources_json")
+        val IPTV_AUTO_REFRESH = booleanPreferencesKey("iptv_auto_refresh")
+        val IPTV_REFRESH_INTERVAL_HOURS = intPreferencesKey("iptv_refresh_interval_hours")
+        val IPTV_LAST_GLOBAL_REFRESH_AT = longPreferencesKey("iptv_last_global_refresh_at")
+        val CUSTOM_MUEZZIN_VOICES_JSON = stringPreferencesKey("custom_muezzin_voices_json")
+        val CUSTOM_SALAWAT_VOICES_JSON = stringPreferencesKey("custom_salawat_voices_json")
+        val ISLAMWEB_IMPORTED_JSON = stringPreferencesKey("islamweb_imported_json")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -250,7 +275,8 @@ class AppPreferences(private val context: Context) {
             eveningAdhkarNotify = prefs[Keys.EVENING_NOTIFY] ?: true,
             totalTasbihCount = prefs[Keys.TASBIH_TOTAL] ?: 0,
             selectedReciterId = prefs[Keys.RECITER_ID] ?: "alafasy",
-            selectedMuezzinId = prefs[Keys.MUEZZIN_ID] ?: "makkah",
+            selectedMuezzinId = prefs[Keys.MUEZZIN_ID] ?: "azan_001",
+            customMuezzinVoices = MuezzinCatalog.decodeCustomVoices(prefs[Keys.CUSTOM_MUEZZIN_VOICES_JSON].orEmpty()),
             adhanSoundMode = AdhanSoundMode.entries.firstOrNull { it.name == prefs[Keys.ADHAN_SOUND_MODE] }
                 ?: AdhanSoundMode.FULL_ADHAN,
             preAdhanMinutes = prefs[Keys.PRE_ADHAN_MIN] ?: 0,
@@ -263,7 +289,8 @@ class AppPreferences(private val context: Context) {
             eveningAdhkarMinute = prefs[Keys.EVENING_MIN] ?: 0,
             salawatEnabled = prefs[Keys.SALAWAT_ENABLED] ?: true,
             salawatFormulaId = prefs[Keys.SALAWAT_FORMULA_ID] ?: "salawat_1",
-            salawatVoiceId = prefs[Keys.SALAWAT_VOICE_ID] ?: "salawat_durayhem_ibrahim",
+            salawatVoiceId = prefs[Keys.SALAWAT_VOICE_ID] ?: "salawat_bundled_01",
+            customSalawatVoices = SalawatVoiceCatalog.decodeCustomVoices(prefs[Keys.CUSTOM_SALAWAT_VOICES_JSON].orEmpty()),
             salawatIntervalMinutes = prefs[Keys.SALAWAT_INTERVAL_MIN] ?: 30,
             salawatSoundEnabled = prefs[Keys.SALAWAT_SOUND] ?: true,
             salawatVolume = (prefs[Keys.SALAWAT_VOLUME] ?: 0.85f).coerceIn(0.1f, 1.0f),
@@ -322,7 +349,13 @@ class AppPreferences(private val context: Context) {
             qtvBackdropMotionSpeed = (prefs[Keys.QTV_MOTION_SPEED] ?: 1.0f).coerceIn(0f, 2.2f),
             qtvBackdropId = prefs[Keys.QTV_BACKDROP_ID] ?: "clouds",
             qtvBackdropDim = (prefs[Keys.QTV_BACKDROP_DIM] ?: 0.45f).coerceIn(0.05f, 0.85f),
-            importedIptvChannels = M3uPlaylistParser.decodeVideoItems(prefs[Keys.IMPORTED_IPTV_JSON].orEmpty())
+            qtvWordHighlightEnabled = prefs[Keys.QTV_WORD_HIGHLIGHT] ?: true,
+            importedIptvChannels = M3uPlaylistParser.decodeVideoItems(prefs[Keys.IMPORTED_IPTV_JSON].orEmpty()),
+            iptvSources = M3uPlaylistParser.decodeIptvSources(prefs[Keys.IPTV_SOURCES_JSON].orEmpty()),
+            iptvAutoRefreshEnabled = prefs[Keys.IPTV_AUTO_REFRESH] ?: true,
+            iptvRefreshIntervalHours = (prefs[Keys.IPTV_REFRESH_INTERVAL_HOURS] ?: 6).coerceIn(1, 24),
+            iptvLastGlobalRefreshAt = prefs[Keys.IPTV_LAST_GLOBAL_REFRESH_AT] ?: 0L,
+            islamwebImportedItems = IslamwebAudioRepository.decodeItems(prefs[Keys.ISLAMWEB_IMPORTED_JSON].orEmpty())
         )
     }
 
@@ -717,11 +750,21 @@ class AppPreferences(private val context: Context) {
         context.dataStore.edit { it[Keys.QTV_BACKDROP_DIM] = dim.coerceIn(0.05f, 0.85f) }
     }
 
-    // Imported M3U / IPTV Channels setters
+    // Imported M3U / IPTV Channels & Sources setters
     suspend fun addImportedIptvChannels(newChannels: List<VideoItem>) {
         if (newChannels.isEmpty()) return
         context.dataStore.edit { prefs ->
             val current = M3uPlaylistParser.decodeVideoItems(prefs[Keys.IMPORTED_IPTV_JSON].orEmpty())
+            val merged = (newChannels + current)
+                .distinctBy { it.streamUrl.trim().lowercase() }
+            prefs[Keys.IMPORTED_IPTV_JSON] = M3uPlaylistParser.encodeVideoItems(merged)
+        }
+    }
+
+    suspend fun replaceIptvChannelsForSource(sourceId: String, newChannels: List<VideoItem>) {
+        context.dataStore.edit { prefs ->
+            val current = M3uPlaylistParser.decodeVideoItems(prefs[Keys.IMPORTED_IPTV_JSON].orEmpty())
+                .filterNot { it.sourcePlaylistId == sourceId }
             val merged = (newChannels + current)
                 .distinctBy { it.streamUrl.trim().lowercase() }
             prefs[Keys.IMPORTED_IPTV_JSON] = M3uPlaylistParser.encodeVideoItems(merged)
@@ -739,6 +782,102 @@ class AppPreferences(private val context: Context) {
     suspend fun clearImportedIptvChannels() {
         context.dataStore.edit { prefs ->
             prefs.remove(Keys.IMPORTED_IPTV_JSON)
+        }
+    }
+
+    suspend fun upsertIptvSource(source: IptvSource) {
+        context.dataStore.edit { prefs ->
+            val current = M3uPlaylistParser.decodeIptvSources(prefs[Keys.IPTV_SOURCES_JSON].orEmpty())
+                .filterNot { it.id == source.id }
+            prefs[Keys.IPTV_SOURCES_JSON] = M3uPlaylistParser.encodeIptvSources(listOf(source) + current)
+        }
+    }
+
+    suspend fun removeIptvSourceAndChannels(sourceId: String) {
+        context.dataStore.edit { prefs ->
+            val sources = M3uPlaylistParser.decodeIptvSources(prefs[Keys.IPTV_SOURCES_JSON].orEmpty())
+                .filterNot { it.id == sourceId }
+            prefs[Keys.IPTV_SOURCES_JSON] = M3uPlaylistParser.encodeIptvSources(sources)
+            val channels = M3uPlaylistParser.decodeVideoItems(prefs[Keys.IMPORTED_IPTV_JSON].orEmpty())
+                .filterNot { it.sourcePlaylistId == sourceId }
+            prefs[Keys.IMPORTED_IPTV_JSON] = M3uPlaylistParser.encodeVideoItems(channels)
+        }
+    }
+
+    suspend fun setIptvAutoRefresh(enabled: Boolean, intervalHours: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.IPTV_AUTO_REFRESH] = enabled
+            prefs[Keys.IPTV_REFRESH_INTERVAL_HOURS] = intervalHours.coerceIn(1, 24)
+        }
+    }
+
+    suspend fun setIptvLastGlobalRefreshAt(timestampMs: Long) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.IPTV_LAST_GLOBAL_REFRESH_AT] = timestampMs
+        }
+    }
+
+    // Custom Muezzin & Salawat audio voices setters
+    suspend fun addCustomMuezzinVoice(voice: MuezzinVoice) {
+        context.dataStore.edit { prefs ->
+            val current = MuezzinCatalog.decodeCustomVoices(prefs[Keys.CUSTOM_MUEZZIN_VOICES_JSON].orEmpty())
+                .filterNot { it.id == voice.id }
+            prefs[Keys.CUSTOM_MUEZZIN_VOICES_JSON] = MuezzinCatalog.encodeCustomVoices(listOf(voice) + current)
+            prefs[Keys.MUEZZIN_ID] = voice.id
+        }
+    }
+
+    suspend fun removeCustomMuezzinVoice(voiceId: String) {
+        context.dataStore.edit { prefs ->
+            val current = MuezzinCatalog.decodeCustomVoices(prefs[Keys.CUSTOM_MUEZZIN_VOICES_JSON].orEmpty())
+                .filterNot { it.id == voiceId }
+            prefs[Keys.CUSTOM_MUEZZIN_VOICES_JSON] = MuezzinCatalog.encodeCustomVoices(current)
+            if (prefs[Keys.MUEZZIN_ID] == voiceId) {
+                prefs[Keys.MUEZZIN_ID] = "azan_001"
+            }
+        }
+    }
+
+    suspend fun addCustomSalawatVoice(voice: SalawatVoiceOption) {
+        context.dataStore.edit { prefs ->
+            val current = SalawatVoiceCatalog.decodeCustomVoices(prefs[Keys.CUSTOM_SALAWAT_VOICES_JSON].orEmpty())
+                .filterNot { it.id == voice.id }
+            prefs[Keys.CUSTOM_SALAWAT_VOICES_JSON] = SalawatVoiceCatalog.encodeCustomVoices(listOf(voice) + current)
+            prefs[Keys.SALAWAT_VOICE_ID] = voice.id
+        }
+    }
+
+    suspend fun removeCustomSalawatVoice(voiceId: String) {
+        context.dataStore.edit { prefs ->
+            val current = SalawatVoiceCatalog.decodeCustomVoices(prefs[Keys.CUSTOM_SALAWAT_VOICES_JSON].orEmpty())
+                .filterNot { it.id == voiceId }
+            prefs[Keys.CUSTOM_SALAWAT_VOICES_JSON] = SalawatVoiceCatalog.encodeCustomVoices(current)
+            if (prefs[Keys.SALAWAT_VOICE_ID] == voiceId) {
+                prefs[Keys.SALAWAT_VOICE_ID] = "salawat_bundled_01"
+            }
+        }
+    }
+
+    suspend fun setQtvWordHighlightEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.QTV_WORD_HIGHLIGHT] = enabled
+        }
+    }
+
+    suspend fun addIslamwebImportedItems(newItems: List<IslamwebAudioItem>) {
+        context.dataStore.edit { prefs ->
+            val current = IslamwebAudioRepository.decodeItems(prefs[Keys.ISLAMWEB_IMPORTED_JSON].orEmpty())
+            val existingUrls = newItems.map { it.streamUrl }.toSet()
+            val merged = newItems + current.filterNot { it.streamUrl in existingUrls }
+            prefs[Keys.ISLAMWEB_IMPORTED_JSON] = IslamwebAudioRepository.encodeItems(merged.take(300))
+        }
+    }
+
+    suspend fun removeIslamwebImportedItem(itemId: String) {
+        context.dataStore.edit { prefs ->
+            val current = IslamwebAudioRepository.decodeItems(prefs[Keys.ISLAMWEB_IMPORTED_JSON].orEmpty())
+                .filterNot { it.id == itemId }
+            prefs[Keys.ISLAMWEB_IMPORTED_JSON] = IslamwebAudioRepository.encodeItems(current)
         }
     }
 }

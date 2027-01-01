@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Favorite
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
@@ -229,6 +231,8 @@ fun SettingsScreen(
     onSetSinglePrayerNotify: (String, Boolean) -> Unit,
     onSelectMuezzin: (String) -> Unit,
     onPreviewMuezzin: (String) -> Unit,
+    onImportCustomMuezzinAudio: (Uri, (String) -> Unit) -> Unit = { _, _ -> },
+    onRemoveCustomMuezzinVoice: (String) -> Unit = {},
     onSetAdhanSoundMode: (AdhanSoundMode) -> Unit,
     onSetPreAdhanMinutes: (Int) -> Unit,
     onSetAdhanDisplayStyle: (NotificationDisplayStyle) -> Unit,
@@ -237,6 +241,8 @@ fun SettingsScreen(
     onSetSalawatEnabled: (Boolean) -> Unit,
     onSetSalawatFormula: (String) -> Unit,
     onSetSalawatVoice: (String) -> Unit = {},
+    onImportCustomSalawatAudio: (Uri, (String) -> Unit) -> Unit = { _, _ -> },
+    onRemoveCustomSalawatVoice: (String) -> Unit = {},
     onSetSalawatInterval: (Int) -> Unit,
     onSetSalawatSound: (Boolean) -> Unit,
     onSetSalawatVolume: (Float) -> Unit,
@@ -280,9 +286,18 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     var notifyStatusMessage by remember { mutableStateOf<String?>(null) }
+    var muezzinImportStatus by remember { mutableStateOf<String?>(null) }
     var isEditMode by remember { mutableStateOf(false) }
     var expandedSections by remember { mutableStateOf(setOf<String>()) }
     var showMapPickerDialog by remember { mutableStateOf(false) }
+
+    val muezzinAudioPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            onImportCustomMuezzinAudio(uri) { msg -> muezzinImportStatus = msg }
+        }
+    }
 
     val effectiveCity = remember(
         prefs.selectedCityId,
@@ -335,7 +350,7 @@ fun SettingsScreen(
     ) { granted ->
         if (granted) {
             onSetPrayerNotificationsEnabled(true)
-            val muezzin = MuezzinCatalog.byId(prefs.selectedMuezzinId)
+            val muezzin = MuezzinCatalog.byId(prefs.selectedMuezzinId, prefs.customMuezzinVoices)
             AdhanReminderReceiver.showNotification(
                 context,
                 "تم تفعيل إشعارات نور الإيمان",
@@ -508,11 +523,14 @@ fun SettingsScreen(
                     }
 
                     "muezzin" -> {
-                        val activeMuezzin = MuezzinCatalog.byId(prefs.selectedMuezzinId)
+                        val allMuezzins = remember(prefs.customMuezzinVoices) {
+                            MuezzinCatalog.allVoices(prefs.customMuezzinVoices)
+                        }
+                        val activeMuezzin = MuezzinCatalog.byId(prefs.selectedMuezzinId, prefs.customMuezzinVoices)
                         SettingsAccordionSection(
                             sectionKey = sectionKey,
                             titleAr = "المؤذن وأصوات الأذان",
-                            summaryAr = "${activeMuezzin.nameAr} • ${prefs.adhanSoundMode.titleAr}",
+                            summaryAr = "${allMuezzins.size.toArabicDigits()} أصوات • ${activeMuezzin.nameAr}",
                             icon = Icons.Rounded.Mosque,
                             avatarDrawable = activeMuezzin.avatarDrawable,
                             isExpanded = isExpanded,
@@ -520,7 +538,11 @@ fun SettingsScreen(
                         ) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("صوت المؤذن:", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                                    Text(
+                                        "صوت المؤذن (${MuezzinCatalog.bundledVoices.size.toArabicDigits()} أذان مدمج + المضافة):",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        modifier = Modifier.weight(1f)
+                                    )
                                     if (adhanPreviewLoading) {
                                         CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
                                     } else {
@@ -532,8 +554,25 @@ fun SettingsScreen(
                                         }
                                     }
                                 }
+                                Button(
+                                    onClick = { muezzinAudioPicker.launch(arrayOf("audio/*")) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("import_muezzin_audio_btn")
+                                ) {
+                                    Icon(Icons.Rounded.UploadFile, contentDescription = null)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("إضافة ملف صوتي للمؤذن (MP3 / M4A / WAV)")
+                                }
+                                muezzinImportStatus?.let { msg ->
+                                    Text(
+                                        text = msg,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    items(MuezzinCatalog.voices, key = { it.id }) { voice ->
+                                    items(allMuezzins, key = { it.id }) { voice ->
                                         FilterChip(
                                             selected = voice.id == prefs.selectedMuezzinId,
                                             onClick = { onSelectMuezzin(voice.id) },
@@ -550,6 +589,38 @@ fun SettingsScreen(
                                             label = { Text(voice.nameAr) },
                                             modifier = Modifier.testTag("muezzin_chip_${voice.id}")
                                         )
+                                    }
+                                }
+                                if (prefs.customMuezzinVoices.isNotEmpty()) {
+                                    Text(
+                                        "الأذانات المضافة من الجهاز (${prefs.customMuezzinVoices.size.toArabicDigits()}):",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    prefs.customMuezzinVoices.forEach { custom ->
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(custom.nameAr, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                                                    Text(custom.mosqueOrStyleAr, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                                IconButton(onClick = { onPreviewMuezzin(custom.id) }) {
+                                                    Icon(Icons.Rounded.PlayArrow, contentDescription = "تشغيل الأذان المضاف", tint = MaterialTheme.colorScheme.primary)
+                                                }
+                                                IconButton(onClick = { onRemoveCustomMuezzinVoice(custom.id) }) {
+                                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف الأذان المضاف", tint = MaterialTheme.colorScheme.error)
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                                 OutlinedButton(
@@ -674,7 +745,7 @@ fun SettingsScreen(
                                         ) {
                                             permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                         } else {
-                                            val muezzin = MuezzinCatalog.byId(prefs.selectedMuezzinId)
+                                            val muezzin = MuezzinCatalog.byId(prefs.selectedMuezzinId, prefs.customMuezzinVoices)
                                             val dua = if (prefs.showAdhanDuaInNotification) "\nاللَّهُمَّ رَبَّ هَذِهِ الدَّعْوَةِ التَّامَّةِ..." else ""
                                             AdhanReminderReceiver.showNotification(
                                                 context,
@@ -737,6 +808,8 @@ fun SettingsScreen(
                                 onSetSalawatEnabled = onSetSalawatEnabled,
                                 onSetSalawatFormula = onSetSalawatFormula,
                                 onSetSalawatVoice = onSetSalawatVoice,
+                                onImportCustomSalawatAudio = onImportCustomSalawatAudio,
+                                onRemoveCustomSalawatVoice = onRemoveCustomSalawatVoice,
                                 onSetSalawatInterval = onSetSalawatInterval,
                                 onSetSalawatSound = onSetSalawatSound,
                                 onSetSalawatVolume = onSetSalawatVolume,
