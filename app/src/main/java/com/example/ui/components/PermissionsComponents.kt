@@ -310,6 +310,21 @@ fun PermissionsManagementCard(
                         }
                     }
                 )
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                PermissionControlRow(
+                    icon = Icons.Rounded.Security,
+                    title = "عرض فوق التطبيقات (شاشة كاملة للأذان)",
+                    description = "إظهار شاشة الأذان بالكامل عند وقت الصلاة فوق التطبيقات الأخرى",
+                    isGranted = status.systemAlertWindowGranted,
+                    actionLabel = if (status.systemAlertWindowGranted) "مُفعّل" else "السماح",
+                    testTag = "perm_overlay_btn",
+                    onAction = {
+                        runCatching {
+                            context.startActivity(AppPermissionHelper.buildOverlaySettingsIntent(context))
+                        }
+                    }
+                )
             }
 
             feedbackMessage?.let { msg ->

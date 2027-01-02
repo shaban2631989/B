@@ -173,6 +173,12 @@ class IslamicAudioPlayer(
                         source.startsWith("file://")
                     ) {
                         setDataSource(context, Uri.parse(source))
+                    } else if (source.startsWith("http://") || source.startsWith("https://")) {
+                        val headers = mapOf(
+                            "User-Agent" to "Mozilla/5.0 (Linux; Android 14; Mobile) NoorAlIman/1.0",
+                            "Referer" to "https://audio.islamweb.net/"
+                        )
+                        setDataSource(context, Uri.parse(source), headers)
                     } else {
                         setDataSource(source)
                     }
@@ -430,7 +436,11 @@ class IslamicAudioPlayer(
             val target = File(audioDir, safeName)
             val temp = File(audioDir, "$safeName.part")
             try {
-                val request = Request.Builder().url(track.streamUrl).build()
+                val request = Request.Builder()
+                    .url(track.streamUrl)
+                    .header("User-Agent", "Mozilla/5.0 (Linux; Android 14; Mobile) NoorAlIman/1.0")
+                    .header("Referer", "https://audio.islamweb.net/")
+                    .build()
                 httpClient.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code}")
                     val body = response.body ?: throw IllegalStateException("Empty body")

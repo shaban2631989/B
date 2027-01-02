@@ -24,7 +24,8 @@ data class AppPermissionsStatus(
     val notificationsGranted: Boolean,
     val coarseLocationGranted: Boolean,
     val exactAlarmGranted: Boolean,
-    val batteryOptimizationIgnored: Boolean
+    val batteryOptimizationIgnored: Boolean,
+    val systemAlertWindowGranted: Boolean
 ) {
     val allEssentialGranted: Boolean
         get() = notificationsGranted && exactAlarmGranted
@@ -71,12 +72,30 @@ object AppPermissionHelper {
             true
         }
 
+        val systemAlertWindowGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Settings.canDrawOverlays(context)
+        } else {
+            true
+        }
+
         return AppPermissionsStatus(
             notificationsGranted = notificationsGranted,
             coarseLocationGranted = coarseLocationGranted,
             exactAlarmGranted = exactAlarmGranted,
-            batteryOptimizationIgnored = batteryOptimizationIgnored
+            batteryOptimizationIgnored = batteryOptimizationIgnored,
+            systemAlertWindowGranted = systemAlertWindowGranted
         )
+    }
+
+    fun buildOverlaySettingsIntent(context: Context): Intent {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:${context.packageName}")
+            )
+        } else {
+            buildAppDetailsIntent(context)
+        }
     }
 
     fun buildExactAlarmSettingsIntent(context: Context): Intent {

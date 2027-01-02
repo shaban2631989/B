@@ -145,8 +145,8 @@ class ExampleUnitTest {
       assertTrue("Section $cat should have baseline items", IslamwebAudioRepository.baselineItemsFor(cat, emptyList()).isNotEmpty())
     }
     val azanItems = IslamwebAudioRepository.baselineItemsFor(com.example.data.content.IslamwebCategory.AZAN, emptyList())
-    assertEquals(13, azanItems.size)
-    assertTrue(azanItems.all { it.isBundledOffline && !it.isRemoteDownloadable })
+    assertEquals(15, azanItems.size)
+    assertTrue(azanItems.count { it.isBundledOffline } >= 13)
   }
 
   @Test

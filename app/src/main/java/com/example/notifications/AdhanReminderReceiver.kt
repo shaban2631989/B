@@ -57,7 +57,25 @@ class AdhanReminderReceiver : BroadcastReceiver() {
         )
 
         if (playCustomAdhan) {
-            playOfflineAdhanAudio(context, rawResId, localFilePath)
+            playOfflineAdhanAudioInternal(context, rawResId, localFilePath)
+            // Launch full screen adhan overlay activity
+            runCatching {
+                val fullScreenIntent = Intent(context, com.example.ui.AdhanFullScreenActivity::class.java).apply {
+                    putExtra(EXTRA_TITLE, title)
+                    putExtra(EXTRA_BODY, body)
+                    putExtra(EXTRA_NOTIF_ID, notifId)
+                    if (rawResId != 0) putExtra(EXTRA_ADHAN_RAW_RES, rawResId)
+                    if (!localFilePath.isNullOrBlank()) putExtra(EXTRA_ADHAN_LOCAL_PATH, localFilePath)
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                }
+                context.startActivity(fullScreenIntent)
+            }
+        } else if (notifId == 4001) {
+            // Salawat reminder: apply audio ducking
+            runCatching {
+                val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+                audioManager?.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_LOWER, 0)
+            }
         }
     }
 
@@ -86,7 +104,7 @@ class AdhanReminderReceiver : BroadcastReceiver() {
             activeAdhanPlayer = null
         }
 
-        private fun playOfflineAdhanAudio(
+        fun playOfflineAdhanAudioInternal(
             context: Context,
             rawResId: Int,
             localFilePath: String?

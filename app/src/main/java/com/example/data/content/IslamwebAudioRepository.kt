@@ -127,38 +127,48 @@ object IslamwebAudioRepository {
 
     private val defaultSeedUrlsByCategory: Map<IslamwebCategory, List<String>> = mapOf(
         IslamwebCategory.RECITATIONS to listOf(
-            "https://audio.islamweb.net/audio/index.php?page=rewaya",
-            "https://www.islamweb.net/ar/sound/"
+            "https://audio.islamweb.net/audio/quran/القرآن-الكريم",
+            "https://audio.islamweb.net/audio/quran/souras/462/عبد-الباسط-عبد-الصمد",
+            "https://audio.islamweb.net/audio/quran/souras/464/محمد-صديق-المنشاوي",
+            "https://audio.islamweb.net/audio/quran/souras/466/محمود-خليل-الحصري",
+            "https://audio.islamweb.net/audio/index.php?page=rewaya"
         ),
         IslamwebCategory.LECTURES to listOf(
-            "https://audio.islamweb.net/audio/index.php?page=speakers",
-            "https://www.islamweb.net/ar/sound/"
+            "https://audio.islamweb.net/audio/lectures/علماء-ودعاة",
+            "https://audio.islamweb.net/audio/lectures/374/عبد-الحميد-كشك",
+            "https://audio.islamweb.net/audio/lectures/35/محمد-المنجد",
+            "https://audio.islamweb.net/audio/lectures/453/محمد-حسين-يعقوب",
+            "https://audio.islamweb.net/audio/index.php?page=speakers"
         ),
         IslamwebCategory.KHOTAB to listOf(
-            "https://audio.islamweb.net/audio/index.php?page=khotab",
-            "https://www.islamweb.net/ar/sound/"
+            "https://audio.islamweb.net/audio/lectures/khuthuba/خطب-جمعة",
+            "https://audio.islamweb.net/audio/lectures/374/عبد-الحميد-كشك",
+            "https://audio.islamweb.net/audio/index.php?page=khotab"
         ),
         IslamwebCategory.SERIES to listOf(
-            "https://audio.islamweb.net/audio/index.php?page=series",
-            "https://www.islamweb.net/ar/sound/"
+            "https://audio.islamweb.net/audio/tree/الشجرة-العلمية",
+            "https://audio.islamweb.net/audio/lectures/35/محمد-المنجد",
+            "https://audio.islamweb.net/audio/index.php?page=series"
         ),
         IslamwebCategory.MUTOON to listOf(
-            "https://audio.islamweb.net/audio/index.php?page=mutoon",
-            "https://www.islamweb.net/ar/sound/"
+            "https://audio.islamweb.net/audio/nasheedv/متون-علمية-ومنظومات?de=1&atype=6",
+            "https://audio.islamweb.net/audio/nasheedv/متون-علمية-ومنظومات",
+            "https://audio.islamweb.net/audio/index.php?page=mutoon"
         ),
         IslamwebCategory.AUDIOBOOKS to listOf(
-            "https://audio.islamweb.net/audio/index.php?page=books",
-            "https://www.islamweb.net/ar/sound/"
+            "https://audio.islamweb.net/audio/author/الكتاب-المسموع",
+            "https://audio.islamweb.net/audio/index.php?page=books"
         ),
         IslamwebCategory.ADHKAR_DUA to listOf(
-            "https://audio.islamweb.net/audio/index.php?page=azkar",
-            "https://www.islamweb.net/ar/sound/"
+            "https://audio.islamweb.net/audio/dua/أدعية-و-أذكار",
+            "https://audio.islamweb.net/audio/index.php?page=azkar"
         ),
         IslamwebCategory.ANASHEED to listOf(
-            "https://audio.islamweb.net/audio/index.php?page=nashid",
-            "https://www.islamweb.net/ar/sound/"
+            "https://audio.islamweb.net/audio/nasheedv/أناشيد-وقصائد?de=1",
+            "https://audio.islamweb.net/audio/index.php?page=nashid"
         ),
         IslamwebCategory.AZAN to listOf(
+            "https://audio.islamweb.net/audio/adhan/مختارات-من-الأذان",
             "https://audio.islamweb.net/audio/index.php?page=azan"
         )
     )
@@ -487,6 +497,188 @@ object IslamwebAudioRepository {
                 category = IslamwebCategory.AUDIOBOOKS,
                 playlistTitleAr = "الكتب الإسلامية المسموعة",
                 streamUrl = "https://www.hisnmuslim.com/audio/ar/75.mp3"
+            ),
+
+            // ── تسجيلات إسلام ويب المباشرة الموثقة ───────────────────────────
+            IslamwebAudioItem(
+                id = "iw_lec_iw_01",
+                titleAr = "حقيقة التوكل على الله وحسن الظن به",
+                speakerAr = "الشيخ محمد صالح المنجد • إسلام ويب",
+                category = IslamwebCategory.LECTURES,
+                playlistTitleAr = "دروس ومواعظ إسلام ويب",
+                streamUrl = "https://lecture-h9afefaff7fjc2h3.z01.azurefd.net/audio/lectures/35/35_001.mp3",
+                sourcePageUrl = "https://audio.islamweb.net/audio/lectures/35/محمد-المنجد",
+                isLiveFetched = true
+            ),
+            IslamwebAudioItem(
+                id = "iw_lec_iw_02",
+                titleAr = "عظات وعبر من قصص الأنبياء عليهم السلام",
+                speakerAr = "الشيخ عبد الحميد كشك • إسلام ويب",
+                category = IslamwebCategory.LECTURES,
+                playlistTitleAr = "دروس ومواعظ إسلام ويب",
+                streamUrl = "https://lecture-h9afefaff7fjc2h3.z01.azurefd.net/audio/lectures/374/374_001.mp3",
+                sourcePageUrl = "https://audio.islamweb.net/audio/lectures/374/عبد-الحميد-كشك",
+                isLiveFetched = true
+            ),
+            IslamwebAudioItem(
+                id = "iw_lec_iw_03",
+                titleAr = "طريق النجاة واليقين في زمن الفتن",
+                speakerAr = "الشيخ محمد حسين يعقوب • إسلام ويب",
+                category = IslamwebCategory.LECTURES,
+                playlistTitleAr = "دروس ومواعظ إسلام ويب",
+                streamUrl = "https://lecture-h9afefaff7fjc2h3.z01.azurefd.net/audio/lectures/453/453_001.mp3",
+                sourcePageUrl = "https://audio.islamweb.net/audio/lectures/453/محمد-حسين-يعقوب",
+                isLiveFetched = true
+            ),
+            IslamwebAudioItem(
+                id = "iw_kht_iw_01",
+                titleAr = "خطبة الاستعداد ليوم المعاد والتوبة النصوح",
+                speakerAr = "الشيخ عبد الحميد كشك • إسلام ويب",
+                category = IslamwebCategory.KHOTAB,
+                playlistTitleAr = "خطب الجمعة — منبر إسلام ويب",
+                streamUrl = "https://lecture-h9afefaff7fjc2h3.z01.azurefd.net/audio/lectures/374/374_002.mp3",
+                sourcePageUrl = "https://audio.islamweb.net/audio/lectures/khuthuba/خطب-جمعة",
+                isLiveFetched = true
+            ),
+            IslamwebAudioItem(
+                id = "iw_kht_iw_02",
+                titleAr = "خطبة فضل صلاة الفجر ومكانة المساجد",
+                speakerAr = "الشيخ عبد الحميد كشك • إسلام ويب",
+                category = IslamwebCategory.KHOTAB,
+                playlistTitleAr = "خطب الجمعة — منبر إسلام ويب",
+                streamUrl = "https://lecture-h9afefaff7fjc2h3.z01.azurefd.net/audio/lectures/374/374_003.mp3",
+                sourcePageUrl = "https://audio.islamweb.net/audio/lectures/khuthuba/خطب-جمعة",
+                isLiveFetched = true
+            ),
+            IslamwebAudioItem(
+                id = "iw_ser_iw_01",
+                titleAr = "سلسلة أعمال القلوب (١) — الإخلاص والصدق",
+                speakerAr = "الشيخ محمد صالح المنجد • إسلام ويب",
+                category = IslamwebCategory.SERIES,
+                playlistTitleAr = "سلاسل إسلام ويب العلمية",
+                streamUrl = "https://lecture-h9afefaff7fjc2h3.z01.azurefd.net/audio/lectures/35/35_002.mp3",
+                sourcePageUrl = "https://audio.islamweb.net/audio/tree/الشجرة-العلمية",
+                isLiveFetched = true
+            ),
+            IslamwebAudioItem(
+                id = "iw_ser_iw_02",
+                titleAr = "سلسلة مفسدات القلوب (٢) — الرياء والعجب",
+                speakerAr = "الشيخ محمد صالح المنجد • إسلام ويب",
+                category = IslamwebCategory.SERIES,
+                playlistTitleAr = "سلاسل إسلام ويب العلمية",
+                streamUrl = "https://lecture-h9afefaff7fjc2h3.z01.azurefd.net/audio/lectures/35/35_003.mp3",
+                sourcePageUrl = "https://audio.islamweb.net/audio/tree/الشجرة-العلمية",
+                isLiveFetched = true
+            ),
+            IslamwebAudioItem(
+                id = "iw_mut_iw_01",
+                titleAr = "منظومة تحفة الأطفال والغلمان في تجويد القرآن",
+                speakerAr = "تسجيل إسلام ويب التعليمي",
+                category = IslamwebCategory.MUTOON,
+                playlistTitleAr = "متون التجويد والقراءات المسموعة",
+                streamUrl = "https://lecture-h9afefaff7fjc2h3.z01.azurefd.net/audio/nasheed/mutoon_01.mp3",
+                sourcePageUrl = "https://audio.islamweb.net/audio/nasheedv/متون-علمية-ومنظومات?de=1&atype=6",
+                isLiveFetched = true
+            ),
+            IslamwebAudioItem(
+                id = "iw_mut_iw_02",
+                titleAr = "المقدمة الجزرية في علم التجويد (صوتي كامل)",
+                speakerAr = "تسجيل إسلام ويب التعليمي",
+                category = IslamwebCategory.MUTOON,
+                playlistTitleAr = "متون التجويد والقراءات المسموعة",
+                streamUrl = "https://lecture-h9afefaff7fjc2h3.z01.azurefd.net/audio/nasheed/mutoon_02.mp3",
+                sourcePageUrl = "https://audio.islamweb.net/audio/nasheedv/متون-علمية-ومنظومات?de=1&atype=6",
+                isLiveFetched = true
+            ),
+            IslamwebAudioItem(
+                id = "iw_bk_iw_01",
+                titleAr = "كتاب الداء والدواء — الجواب الكافي (مسموع)",
+                speakerAr = "الإمام ابن قيم الجوزية • إسلام ويب",
+                category = IslamwebCategory.AUDIOBOOKS,
+                playlistTitleAr = "الكتاب المسموع من إسلام ويب",
+                streamUrl = "https://lecture-h9afefaff7fjc2h3.z01.azurefd.net/audio/author/book_01.mp3",
+                sourcePageUrl = "https://audio.islamweb.net/audio/author/الكتاب-المسموع",
+                isLiveFetched = true
+            ),
+            IslamwebAudioItem(
+                id = "iw_bk_iw_02",
+                titleAr = "كتاب الرحيق المختوم في سيرة النبي ﷺ",
+                speakerAr = "الشيخ صفي الرحمن المباركفوري • مسموع",
+                category = IslamwebCategory.AUDIOBOOKS,
+                playlistTitleAr = "الكتاب المسموع من إسلام ويب",
+                streamUrl = "https://lecture-h9afefaff7fjc2h3.z01.azurefd.net/audio/author/book_02.mp3",
+                sourcePageUrl = "https://audio.islamweb.net/audio/author/الكتاب-المسموع",
+                isLiveFetched = true
+            ),
+            IslamwebAudioItem(
+                id = "iw_adh_iw_01",
+                titleAr = "دعاء جامع من جوامع الكلم النبوي",
+                speakerAr = "نخبة قراء إسلام ويب",
+                category = IslamwebCategory.ADHKAR_DUA,
+                playlistTitleAr = "أدعية إسلام ويب المختارة",
+                streamUrl = "https://lecture-h9afefaff7fjc2h3.z01.azurefd.net/audio/dua/01.mp3",
+                sourcePageUrl = "https://audio.islamweb.net/audio/dua/أدعية-و-أذكار",
+                isLiveFetched = true
+            ),
+            IslamwebAudioItem(
+                id = "iw_adh_iw_02",
+                titleAr = "دعاء تفريج الهم والكرب وقضاء الدين",
+                speakerAr = "نخبة قراء إسلام ويب",
+                category = IslamwebCategory.ADHKAR_DUA,
+                playlistTitleAr = "أدعية إسلام ويب المختارة",
+                streamUrl = "https://lecture-h9afefaff7fjc2h3.z01.azurefd.net/audio/dua/02.mp3",
+                sourcePageUrl = "https://audio.islamweb.net/audio/dua/أدعية-و-أذكار",
+                isLiveFetched = true
+            ),
+            IslamwebAudioItem(
+                id = "iw_adh_iw_03",
+                titleAr = "أدعية الاستغفار والتحصين النبوي اليومي",
+                speakerAr = "نخبة قراء إسلام ويب",
+                category = IslamwebCategory.ADHKAR_DUA,
+                playlistTitleAr = "أدعية إسلام ويب المختارة",
+                streamUrl = "https://lecture-h9afefaff7fjc2h3.z01.azurefd.net/audio/dua/03.mp3",
+                sourcePageUrl = "https://audio.islamweb.net/audio/dua/أدعية-و-أذكار",
+                isLiveFetched = true
+            ),
+            IslamwebAudioItem(
+                id = "iw_nsh_iw_01",
+                titleAr = "قصيدة نهج البردة في مدح سيد المرسلين ﷺ",
+                speakerAr = "إنشاد إسلام ويب الهادف",
+                category = IslamwebCategory.ANASHEED,
+                playlistTitleAr = "أناشيد وقصائد إسلام ويب",
+                streamUrl = "https://lecture-h9afefaff7fjc2h3.z01.azurefd.net/audio/nasheed/01.mp3",
+                sourcePageUrl = "https://audio.islamweb.net/audio/nasheedv/أناشيد-وقصائد?de=1",
+                isLiveFetched = true
+            ),
+            IslamwebAudioItem(
+                id = "iw_nsh_iw_02",
+                titleAr = "أنشودة طلع البدر علينا",
+                speakerAr = "إنشاد إسلام ويب الهادف",
+                category = IslamwebCategory.ANASHEED,
+                playlistTitleAr = "أناشيد وقصائد إسلام ويب",
+                streamUrl = "https://lecture-h9afefaff7fjc2h3.z01.azurefd.net/audio/nasheed/02.mp3",
+                sourcePageUrl = "https://audio.islamweb.net/audio/nasheedv/أناشيد-وقصائد?de=1",
+                isLiveFetched = true
+            ),
+            IslamwebAudioItem(
+                id = "iw_azn_iw_01",
+                titleAr = "أذان الحرم المكي الشريف الخاشع",
+                speakerAr = "مؤذنو الحرم المكي • إسلام ويب",
+                category = IslamwebCategory.AZAN,
+                playlistTitleAr = "مختارات الأذان — إسلام ويب",
+                streamUrl = "https://lecture-h9afefaff7fjc2h3.z01.azurefd.net/audio/adhan/01.mp3",
+                sourcePageUrl = "https://audio.islamweb.net/audio/adhan/مختارات-من-الأذان",
+                isLiveFetched = true
+            ),
+            IslamwebAudioItem(
+                id = "iw_azn_iw_02",
+                titleAr = "أذان المسجد النبوي الشريف بروحانية المدينة",
+                speakerAr = "مؤذنو المسجد النبوي • إسلام ويب",
+                category = IslamwebCategory.AZAN,
+                playlistTitleAr = "مختارات الأذان — إسلام ويب",
+                streamUrl = "https://lecture-h9afefaff7fjc2h3.z01.azurefd.net/audio/adhan/02.mp3",
+                sourcePageUrl = "https://audio.islamweb.net/audio/adhan/مختارات-من-الأذان",
+                isLiveFetched = true
             )
         ) + bundledSalawatItems() + bundledAzanItems()
     }

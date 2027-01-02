@@ -53,6 +53,18 @@ object IslamwebPortalCrawler {
     private val resolvedAudioCache = ConcurrentHashMap<String, String>()
     private const val CACHE_TTL_MS = 10 * 60 * 1000L
 
+    private val islamwebDirectAudioRegex = Regex(
+        """<(?:a|button|div|span)\b[^>]*?\b(?:url|data-file)\s*=\s*["'](https?://[^"']+\.(?:mp3|m4a|wav|ogg|aac)(?:\?[^"']*)?)["'][^>]*?\btitle_data\s*=\s*["']([^"']+)["']""",
+        RegexOption.IGNORE_CASE
+    )
+    private val islamwebDirectAudioReverseRegex = Regex(
+        """<(?:a|button|div|span)\b[^>]*?\btitle_data\s*=\s*["']([^"']+)["'][^>]*?\b(?:url|data-file)\s*=\s*["'](https?://[^"']+\.(?:mp3|m4a|wav|ogg|aac)(?:\?[^"']*)?)["']""",
+        RegexOption.IGNORE_CASE
+    )
+    private val metaContentUrlRegex = Regex(
+        """<meta\b[^>]*?\bitemprop\s*=\s*["']contentUrl["'][^>]*?\bcontent\s*=\s*["'](https?://[^"']+\.(?:mp3|m4a|wav|ogg|aac)(?:\?[^"']*)?)["']""",
+        RegexOption.IGNORE_CASE
+    )
     private val anchorRegex = Regex(
         """<a\b[^>]*href\s*=\s*["']([^"'#]+)["'][^>]*>(.*?)</a>""",
         setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
@@ -237,6 +249,28 @@ object IslamwebPortalCrawler {
             )
         }
 
+        // 0. Extract direct Islamweb custom attributes: url="...mp3" title_data="..." and data-file="...mp3"
+        islamwebDirectAudioRegex.findAll(html).forEach { m ->
+            val src = m.groupValues[1].trim()
+            val rawTitle = cleanHtmlText(m.groupValues[2]).trim()
+            if (src.isNotBlank() && !src.startsWith("data:")) {
+                addDirectAudio(src, rawTitle.ifBlank { null }, "تسجيلات إسلام ويب المباشرة")
+            }
+        }
+        islamwebDirectAudioReverseRegex.findAll(html).forEach { m ->
+            val rawTitle = cleanHtmlText(m.groupValues[1]).trim()
+            val src = m.groupValues[2].trim()
+            if (src.isNotBlank() && !src.startsWith("data:")) {
+                addDirectAudio(src, rawTitle.ifBlank { null }, "تسجيلات إسلام ويب المباشرة")
+            }
+        }
+        metaContentUrlRegex.findAll(html).forEach { m ->
+            val src = m.groupValues[1].trim()
+            if (src.isNotBlank()) {
+                addDirectAudio(src, pageTitle, "تسجيلات إسلام ويب")
+            }
+        }
+
         // 1. Extract <audio src="..."> and <source src="...">
         audioTagSrcRegex.findAll(html).forEach { m ->
             val src = m.groupValues[1].trim()
@@ -397,8 +431,11 @@ object IslamwebPortalCrawler {
                 val bytes = resp.body?.bytes() ?: ByteArray(0)
                 val html = decodeHtmlBytes(bytes, contentType)
 
-                // Prefer audio/source tags, then downloadmp3.php, then raw MP3 URLs
-                val candidate = audioTagSrcRegex.find(html)?.groupValues?.getOrNull(1)
+                // Prefer direct Islamweb attributes, meta contentUrl, audio/source tags, downloadmp3.php, then raw MP3 URLs
+                val candidate = islamwebDirectAudioRegex.find(html)?.groupValues?.getOrNull(1)
+                    ?: islamwebDirectAudioReverseRegex.find(html)?.groupValues?.getOrNull(2)
+                    ?: metaContentUrlRegex.find(html)?.groupValues?.getOrNull(1)
+                    ?: audioTagSrcRegex.find(html)?.groupValues?.getOrNull(1)
                     ?: dataAudioAttrRegex.find(html)?.groupValues?.getOrNull(1)
                         ?.takeIf { IslamwebAudioRepository.isDirectAudioUrl(it) || looksLikeDirectDownloadEndpoint(it) }
                     ?: jsAudioFieldRegex.find(html)?.groupValues?.getOrNull(1)
