@@ -1,6 +1,7 @@
 package com.example
 
 import android.Manifest
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -8,6 +9,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -44,26 +47,50 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import com.example.data.content.TickerPosition
 import com.example.data.local.PageLayoutSerializer
 import com.example.permissions.AppPermissionHelper
+import com.example.ui.LibraryDestination
 import com.example.ui.MainTab
 import com.example.ui.MainViewModel
 import com.example.ui.components.DueDhikrPopupCard
@@ -81,19 +108,58 @@ import com.example.ui.screens.QuranScreen
 import com.example.ui.screens.QuranTvScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.NoorAlImanTheme
+import com.example.ui.theme.tvFocusable
+import com.example.widget.WidgetUpdateHelper
 
 class MainActivity : ComponentActivity() {
+    private val latestIntentState = mutableStateOf<Intent?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        latestIntentState.value = intent
+        WidgetUpdateHelper.updateAll(this)
         setContent {
             val viewModel: MainViewModel = viewModel()
             val prefs by viewModel.preferences.collectAsStateWithLifecycle()
+            val activeIntent by latestIntentState
+
+            LaunchedEffect(activeIntent) {
+                activeIntent?.let { handleDeepLinkIntent(it, viewModel) }
+            }
 
             NoorAlImanTheme(darkTheme = prefs.nightMode) {
                 NoorAlImanApp(viewModel = viewModel)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        latestIntentState.value = intent
+    }
+
+    private fun handleDeepLinkIntent(intent: Intent, viewModel: MainViewModel) {
+        val targetTab = intent.getStringExtra("target_tab")
+        val targetLibrary = intent.getStringExtra("target_library")
+        val targetQtv = intent.getBooleanExtra("target_qtv", false)
+
+        if (targetQtv) {
+            viewModel.openQuranTv()
+        } else if (targetTab != null) {
+            val parsedTab = runCatching { MainTab.valueOf(targetTab) }.getOrNull()
+            if (parsedTab != null) {
+                viewModel.selectTab(parsedTab)
+            }
+            when (targetLibrary) {
+                "ADHKAR" -> viewModel.openLibrarySection(LibraryDestination.Adhkar())
+                "ISLAMWEB" -> viewModel.openLibrarySection(LibraryDestination.IslamwebAudio)
+            }
+        }
+        intent.removeExtra("target_tab")
+        intent.removeExtra("target_library")
+        intent.removeExtra("target_qtv")
     }
 }
 
@@ -163,7 +229,40 @@ fun NoorAlImanApp(viewModel: MainViewModel) {
         )
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    val showTvPlayerSettings by viewModel.showTvPlayerSettingsDialog.collectAsStateWithLifecycle()
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .onPreviewKeyEvent { keyEvent ->
+                if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (keyEvent.key) {
+                    Key.Menu, Key.Settings, Key.Info -> {
+                        if (!quranTvState.isOpen) {
+                            viewModel.onRemoteMenuPressed()
+                            true
+                        } else false
+                    }
+                    Key.MediaPlayPause -> {
+                        viewModel.toggleMediaPlayPause()
+                        true
+                    }
+                    Key.MediaNext -> {
+                        viewModel.mediaNext()
+                        true
+                    }
+                    Key.MediaPrevious -> {
+                        viewModel.mediaPrev()
+                        true
+                    }
+                    Key.MediaStop -> {
+                        viewModel.stopAllMedia()
+                        true
+                    }
+                    else -> false
+                }
+            }
+    ) {
         val useNavRail = maxWidth >= 600.dp
 
         Scaffold(
@@ -195,7 +294,9 @@ fun NoorAlImanApp(viewModel: MainViewModel) {
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 },
-                                modifier = Modifier.testTag("nav_${dest.tab.name.lowercase()}")
+                                modifier = Modifier
+                                    .tvFocusable(shape = RoundedCornerShape(12.dp), focusedScale = 1.09f)
+                                    .testTag("nav_${dest.tab.name.lowercase()}")
                             )
                         }
                     }
@@ -232,7 +333,9 @@ fun NoorAlImanApp(viewModel: MainViewModel) {
                                     )
                                 },
                                 label = { Text(dest.tab.titleAr, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                modifier = Modifier.testTag("rail_${dest.tab.name.lowercase()}")
+                                modifier = Modifier
+                                    .tvFocusable(shape = RoundedCornerShape(12.dp), focusedScale = 1.09f)
+                                    .testTag("rail_${dest.tab.name.lowercase()}")
                             )
                         }
                     }
@@ -621,7 +724,120 @@ fun NoorAlImanApp(viewModel: MainViewModel) {
             onImportCustomBackdrop = viewModel::importCustom8kBackdrop,
             onClearCustomBackdrop = { viewModel.setQuranTvCustomBackdrop(null) },
             onClearCache = viewModel::clearQuranTvCache,
-            onRefreshCacheStats = viewModel::refreshQuranTvCacheStats
+            onRefreshCacheStats = viewModel::refreshQuranTvCacheStats,
+            onSetVerseAnimationStyle = viewModel::setQtvVerseAnimationStyle
         )
+    }
+
+    if (showTvPlayerSettings) {
+        Dialog(onDismissRequest = { viewModel.setShowTvPlayerSettingsDialog(false) }) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 560.dp)
+                    .testTag("universal_tv_player_settings_dialog")
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "إعدادات المشغل والتحكم بالريموت",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        androidx.compose.material3.IconButton(
+                            onClick = { viewModel.setShowTvPlayerSettingsDialog(false) },
+                            modifier = Modifier.tvFocusable(shape = CircleShape, focusedScale = 1.15f)
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = "إغلاق")
+                        }
+                    }
+
+                    val activeTitle = playerState.currentTrack?.titleAr
+                        ?: activeVideo?.titleAr
+                        ?: "لا يوجد تشغيل نشط"
+                    Text(
+                        text = "المشغل الحالي: $activeTitle",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        androidx.compose.material3.IconButton(
+                            onClick = { viewModel.mediaPrev() },
+                            modifier = Modifier.tvFocusable(shape = CircleShape, focusedScale = 1.15f)
+                        ) {
+                            Icon(Icons.Rounded.SkipPrevious, contentDescription = "السابق")
+                        }
+                        androidx.compose.material3.IconButton(
+                            onClick = { viewModel.toggleMediaPlayPause() },
+                            modifier = Modifier.tvFocusable(shape = CircleShape, focusedScale = 1.18f)
+                        ) {
+                            Icon(
+                                if (playerState.isPlaying || quranTvState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = "تشغيل أو إيقاف"
+                            )
+                        }
+                        androidx.compose.material3.IconButton(
+                            onClick = { viewModel.mediaNext() },
+                            modifier = Modifier.tvFocusable(shape = CircleShape, focusedScale = 1.15f)
+                        ) {
+                            Icon(Icons.Rounded.SkipNext, contentDescription = "التالي")
+                        }
+                        androidx.compose.material3.IconButton(
+                            onClick = { viewModel.stopAllMedia(); viewModel.setShowTvPlayerSettingsDialog(false) },
+                            modifier = Modifier.tvFocusable(shape = CircleShape, focusedScale = 1.15f)
+                        ) {
+                            Icon(Icons.Rounded.Stop, contentDescription = "إيقاف كلي")
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                viewModel.setShowTvPlayerSettingsDialog(false)
+                                if (playerState.currentTrack != null) {
+                                    viewModel.setShowNowPlayingSheet(true)
+                                } else {
+                                    viewModel.selectTab(MainTab.MEDIA)
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .tvFocusable(shape = RoundedCornerShape(12.dp), focusedScale = 1.07f)
+                        ) {
+                            Text("فتح إعدادات المشغل الكاملة")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                viewModel.setShowTvPlayerSettingsDialog(false)
+                                viewModel.openQuranTv()
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .tvFocusable(shape = RoundedCornerShape(12.dp), focusedScale = 1.07f)
+                        ) {
+                            Text("قرآن تي في")
+                        }
+                    }
+                }
+            }
+        }
     }
 }

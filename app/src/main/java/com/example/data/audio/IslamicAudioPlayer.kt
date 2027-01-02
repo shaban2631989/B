@@ -87,6 +87,21 @@ class IslamicAudioPlayer(
     private val audioDir: File
         get() = File(context.filesDir, "offline_audio").apply { if (!exists()) mkdirs() }
 
+    init {
+        activeInstance = this
+        scope.launch {
+            _state.collect { s ->
+                com.example.notifications.MediaPlaybackNotificationManager.updateNotification(context, s)
+                com.example.widget.WidgetUpdateHelper.updateNowPlayingWidgets(context, s)
+            }
+        }
+    }
+
+    companion object {
+        @Volatile
+        var activeInstance: IslamicAudioPlayer? = null
+    }
+
     fun play(track: AudioTrack, queue: List<AudioTrack> = listOf(track)) {
         scope.launch {
             _state.update {

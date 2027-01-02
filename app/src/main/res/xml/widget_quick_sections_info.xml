@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/app_subtitle"
+    android:initialKeyguardLayout="@layout/widget_quick_sections"
+    android:initialLayout="@layout/widget_quick_sections"
+    android:minWidth="260dp"
+    android:minHeight="65dp"
+    android:previewImage="@mipmap/ic_launcher"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen|keyguard" />

@@ -161,7 +161,8 @@ data class QuranTvState(
     val isSmartTv: Boolean = false,
     val wordHighlightEnabled: Boolean = true,
     val currentWordIndex: Int = -1,
-    val wordSegmentsByAyah: Map<Int, List<WordSegment>> = emptyMap()
+    val wordSegmentsByAyah: Map<Int, List<WordSegment>> = emptyMap(),
+    val verseAnimationStyle: String = "zoom_glow"
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -510,7 +511,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun incrementTasbih() {
-        viewModelScope.launch { prefsRepo.incrementTotalTasbih() }
+        viewModelScope.launch {
+            prefsRepo.incrementTotalTasbih()
+            com.example.widget.WidgetUpdateHelper.updateTasbih(appContext, preferences.value.totalTasbihCount + 1, null)
+        }
     }
 
     fun selectReciter(reciterId: String) {
@@ -1757,6 +1761,63 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         viewModelScope.launch { prefsRepo.setQtvWordHighlightEnabled(enabled) }
+    }
+
+    val showTvPlayerSettingsDialog = MutableStateFlow(false)
+
+    fun setShowTvPlayerSettingsDialog(show: Boolean) {
+        showTvPlayerSettingsDialog.value = show
+    }
+
+    fun setQtvVerseAnimationStyle(style: String) {
+        _quranTvState.update { it.copy(verseAnimationStyle = style) }
+    }
+
+    fun onRemoteMenuPressed() {
+        if (_quranTvState.value.isOpen) {
+            _quranTvState.update { it.copy(isFullscreen = false) }
+        } else if (_activeVideo.value != null) {
+            showTvPlayerSettingsDialog.update { !it }
+        } else if (audioPlayer.state.value.currentTrack != null) {
+            _showNowPlayingSheet.value = !_showNowPlayingSheet.value
+        } else {
+            showTvPlayerSettingsDialog.update { !it }
+        }
+    }
+
+    fun toggleMediaPlayPause() {
+        if (_quranTvState.value.isOpen) {
+            toggleQuranTvPlayPause()
+        } else {
+            audioPlayer.togglePlayPause()
+        }
+    }
+
+    fun mediaNext() {
+        if (_quranTvState.value.isOpen) {
+            nextQuranTvAyah()
+        } else if (_activeVideo.value != null) {
+            nextVideoChannel()
+        } else {
+            audioPlayer.skipNext()
+        }
+    }
+
+    fun mediaPrev() {
+        if (_quranTvState.value.isOpen) {
+            prevQuranTvAyah()
+        } else if (_activeVideo.value != null) {
+            prevVideoChannel()
+        } else {
+            audioPlayer.skipPrevious()
+        }
+    }
+
+    fun stopAllMedia() {
+        if (_quranTvState.value.isOpen) {
+            stopQuranTvPlayback()
+        }
+        audioPlayer.stop()
     }
 
     fun importIslamwebAudioFromUrl(

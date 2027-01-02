@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.example.ui.theme.tvFocusable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Close
@@ -234,7 +236,9 @@ fun MiniAudioPlayerBar(
 
                         IconButton(
                             onClick = onOpenMp3Player,
-                            modifier = Modifier.testTag("mini_player_open_mp3")
+                            modifier = Modifier
+                                .tvFocusable(shape = CircleShape, focusedScale = 1.15f)
+                                .testTag("mini_player_open_mp3")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.AudioFile,
@@ -245,7 +249,9 @@ fun MiniAudioPlayerBar(
 
                         IconButton(
                             onClick = onOpenVideoPlayer,
-                            modifier = Modifier.testTag("mini_player_open_video")
+                            modifier = Modifier
+                                .tvFocusable(shape = CircleShape, focusedScale = 1.15f)
+                                .testTag("mini_player_open_video")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.SmartDisplay,
@@ -265,7 +271,9 @@ fun MiniAudioPlayerBar(
                         } else {
                             IconButton(
                                 onClick = onTogglePlayPause,
-                                modifier = Modifier.testTag("mini_player_play_pause")
+                                modifier = Modifier
+                                    .tvFocusable(shape = CircleShape, focusedScale = 1.18f)
+                                    .testTag("mini_player_play_pause")
                             ) {
                                 Icon(
                                     imageVector = if (playerState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -277,7 +285,9 @@ fun MiniAudioPlayerBar(
 
                         IconButton(
                             onClick = onClose,
-                            modifier = Modifier.testTag("mini_player_close")
+                            modifier = Modifier
+                                .tvFocusable(shape = CircleShape, focusedScale = 1.15f)
+                                .testTag("mini_player_close")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
@@ -332,6 +342,7 @@ fun NowPlayingBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 760.dp)
                 .padding(horizontal = 24.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -435,7 +446,10 @@ fun NowPlayingBottomSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                IconButton(onClick = onToggleShuffle) {
+                IconButton(
+                    onClick = onToggleShuffle,
+                    modifier = Modifier.tvFocusable(shape = CircleShape, focusedScale = 1.15f)
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Shuffle,
                         contentDescription = "تشغيل عشوائي",
@@ -443,7 +457,10 @@ fun NowPlayingBottomSheet(
                         else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(onClick = onPrev) {
+                IconButton(
+                    onClick = onPrev,
+                    modifier = Modifier.tvFocusable(shape = CircleShape, focusedScale = 1.15f)
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipPrevious,
                         contentDescription = "السابق",
@@ -451,13 +468,18 @@ fun NowPlayingBottomSheet(
                     )
                 }
                 if (!track.isLiveRadio) {
-                    IconButton(onClick = onSkipBackward10s) {
+                    IconButton(
+                        onClick = onSkipBackward10s,
+                        modifier = Modifier.tvFocusable(shape = CircleShape, focusedScale = 1.15f)
+                    ) {
                         Icon(Icons.Rounded.Replay10, contentDescription = "رجوع ١٠ ثوانٍ")
                     }
                 }
                 FilledIconButton(
                     onClick = onTogglePlayPause,
-                    modifier = Modifier.size(64.dp),
+                    modifier = Modifier
+                        .size(64.dp)
+                        .tvFocusable(shape = CircleShape, focusedScale = 1.16f),
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
@@ -478,18 +500,27 @@ fun NowPlayingBottomSheet(
                     }
                 }
                 if (!track.isLiveRadio) {
-                    IconButton(onClick = onSkipForward10s) {
+                    IconButton(
+                        onClick = onSkipForward10s,
+                        modifier = Modifier.tvFocusable(shape = CircleShape, focusedScale = 1.15f)
+                    ) {
                         Icon(Icons.Rounded.Forward10, contentDescription = "تقديم ١٠ ثوانٍ")
                     }
                 }
-                IconButton(onClick = onNext) {
+                IconButton(
+                    onClick = onNext,
+                    modifier = Modifier.tvFocusable(shape = CircleShape, focusedScale = 1.15f)
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
                         contentDescription = "التالي",
                         modifier = Modifier.size(28.dp)
                     )
                 }
-                IconButton(onClick = onToggleRepeat) {
+                IconButton(
+                    onClick = onToggleRepeat,
+                    modifier = Modifier.tvFocusable(shape = CircleShape, focusedScale = 1.15f)
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.RepeatOne,
                         contentDescription = "تكرار السورة",
@@ -512,7 +543,8 @@ fun NowPlayingBottomSheet(
                             onClick = { onSetSpeed(spd) },
                             shape = RoundedCornerShape(14.dp),
                             color = if (activeSpd) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceContainerHigh
+                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.tvFocusable(shape = RoundedCornerShape(14.dp), focusedScale = 1.09f)
                         ) {
                             Text(
                                 "${spd}x",
@@ -544,7 +576,8 @@ fun NowPlayingBottomSheet(
                         onClick = { onSelectSleepTimer(mins) },
                         shape = RoundedCornerShape(16.dp),
                         color = if (selected) MaterialTheme.colorScheme.secondaryContainer
-                        else MaterialTheme.colorScheme.surfaceContainerHigh
+                        else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.tvFocusable(shape = RoundedCornerShape(16.dp), focusedScale = 1.09f)
                     ) {
                         Text(
                             label,

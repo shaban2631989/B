@@ -17,8 +17,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import com.example.ui.theme.tvFocusable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -188,7 +192,8 @@ fun QuranTvScreen(
     onImportCustomBackdrop: (Uri) -> Unit = {},
     onClearCustomBackdrop: () -> Unit = {},
     onClearCache: () -> Unit = {},
-    onRefreshCacheStats: () -> Unit = {}
+    onRefreshCacheStats: () -> Unit = {},
+    onSetVerseAnimationStyle: (String) -> Unit = {}
 ) {
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -242,16 +247,15 @@ fun QuranTvScreen(
             .onPreviewKeyEvent { keyEvent ->
                 if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (keyEvent.key) {
-                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Menu -> {
-                        if (state.isFullscreen && !showRemoteSettingsMenu) {
+                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                        if (!showRemoteSettingsMenu) {
                             showRemoteSettingsMenu = true
                             true
-                        } else if (keyEvent.key == Key.Menu && state.isFullscreen) {
-                            showRemoteSettingsMenu = !showRemoteSettingsMenu
-                            true
-                        } else {
-                            false
-                        }
+                        } else false
+                    }
+                    Key.Menu, Key.Settings, Key.Info -> {
+                        showRemoteSettingsMenu = !showRemoteSettingsMenu
+                        true
                     }
                     Key.DirectionLeft -> {
                         if (state.isFullscreen && !showRemoteSettingsMenu) {
@@ -593,20 +597,44 @@ fun QuranTvScreen(
                                 }
 
                                 AnimatedContent(
-                                    targetState = "${state.surahNumber}_${currentAyah.numberInSurah}_${state.fontId}_${state.colorId}_${state.ayahNumberVisible}",
+                                    targetState = "${state.surahNumber}_${currentAyah.numberInSurah}_${state.fontId}_${state.colorId}_${state.verseAnimationStyle}_${state.ayahNumberVisible}",
                                     transitionSpec = {
-                                        (scaleIn(
-                                            initialScale = 0.72f,
-                                            animationSpec = tween(animMs)
-                                        ) + fadeIn(animationSpec = tween((animMs * 0.75f).toInt()))).togetherWith(
-                                            scaleOut(
-                                                targetScale = 1.22f,
-                                                animationSpec = tween((animMs * 0.8f).toInt())
-                                            ) + slideOutVertically(animationSpec = tween((animMs * 0.8f).toInt())) { -it / 5 } +
-                                                fadeOut(animationSpec = tween((animMs * 0.6f).toInt()))
-                                        )
+                                        when (state.verseAnimationStyle) {
+                                            "fade_smooth" -> {
+                                                fadeIn(animationSpec = tween(animMs))
+                                                    .togetherWith(fadeOut(animationSpec = tween((animMs * 0.8f).toInt())))
+                                            }
+                                            "slide_up" -> {
+                                                (slideInVertically(animationSpec = tween(animMs)) { it / 3 } + fadeIn(animationSpec = tween(animMs)))
+                                                    .togetherWith(slideOutVertically(animationSpec = tween((animMs * 0.8f).toInt())) { -it / 3 } + fadeOut(animationSpec = tween((animMs * 0.6f).toInt())))
+                                            }
+                                            "slide_horizontal" -> {
+                                                (slideInHorizontally(animationSpec = tween(animMs)) { it / 3 } + fadeIn(animationSpec = tween(animMs)))
+                                                    .togetherWith(slideOutHorizontally(animationSpec = tween((animMs * 0.8f).toInt())) { -it / 3 } + fadeOut(animationSpec = tween((animMs * 0.6f).toInt())))
+                                            }
+                                            "flip_3d" -> {
+                                                (scaleIn(initialScale = 0.45f, animationSpec = tween(animMs)) + fadeIn(animationSpec = tween(animMs)))
+                                                    .togetherWith(scaleOut(targetScale = 1.35f, animationSpec = tween((animMs * 0.8f).toInt())) + fadeOut(animationSpec = tween((animMs * 0.6f).toInt())))
+                                            }
+                                            "classic" -> {
+                                                fadeIn(animationSpec = tween(animMs / 2))
+                                                    .togetherWith(fadeOut(animationSpec = tween(animMs / 2)))
+                                            }
+                                            else -> { // "zoom_glow"
+                                                (scaleIn(
+                                                    initialScale = 0.72f,
+                                                    animationSpec = tween(animMs)
+                                                ) + fadeIn(animationSpec = tween((animMs * 0.75f).toInt()))).togetherWith(
+                                                    scaleOut(
+                                                        targetScale = 1.22f,
+                                                        animationSpec = tween((animMs * 0.8f).toInt())
+                                                    ) + slideOutVertically(animationSpec = tween((animMs * 0.8f).toInt())) { -it / 5 } +
+                                                        fadeOut(animationSpec = tween((animMs * 0.6f).toInt()))
+                                                )
+                                            }
+                                        }
                                     },
-                                    label = "quran_tv_ayah_zoom"
+                                    label = "quran_tv_ayah_anim"
                                 ) { _ ->
                                     val ayahWords = remember(currentAyah.textAr) {
                                         QuranWordTimingLoader.splitAyahWords(currentAyah.textAr)
@@ -757,10 +785,16 @@ fun QuranTvScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            IconButton(onClick = onPrevAyah) {
+                            IconButton(
+                                onClick = onPrevAyah,
+                                modifier = Modifier.tvFocusable(shape = CircleShape, focusedScale = 1.18f)
+                            ) {
                                 Icon(Icons.Rounded.SkipPrevious, contentDescription = "الآية السابقة", tint = Color.White)
                             }
-                            IconButton(onClick = onTogglePlayPause) {
+                            IconButton(
+                                onClick = onTogglePlayPause,
+                                modifier = Modifier.tvFocusable(shape = CircleShape, focusedScale = 1.18f)
+                            ) {
                                 Icon(
                                     imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                     contentDescription = if (state.isPlaying) "إيقاف مؤقت" else "تشغيل",
@@ -768,12 +802,17 @@ fun QuranTvScreen(
                                     modifier = Modifier.size(30.dp)
                                 )
                             }
-                            IconButton(onClick = onNextAyah) {
+                            IconButton(
+                                onClick = onNextAyah,
+                                modifier = Modifier.tvFocusable(shape = CircleShape, focusedScale = 1.18f)
+                            ) {
                                 Icon(Icons.Rounded.SkipNext, contentDescription = "الآية التالية", tint = Color.White)
                             }
                             IconButton(
                                 onClick = { showRemoteSettingsMenu = true },
-                                modifier = Modifier.testTag("qtv_remote_settings_btn")
+                                modifier = Modifier
+                                    .tvFocusable(shape = CircleShape, focusedScale = 1.18f)
+                                    .testTag("qtv_remote_settings_btn")
                             ) {
                                 Icon(
                                     Icons.Rounded.Settings,
@@ -953,7 +992,8 @@ fun QuranTvScreen(
                                                 onSetPlayInBackground = onSetPlayInBackground,
                                                 onStopPlayback = onStopPlayback,
                                                 onClearCache = onClearCache,
-                                                onRefreshCacheStats = onRefreshCacheStats
+                                                onRefreshCacheStats = onRefreshCacheStats,
+                                                onSetVerseAnimationStyle = onSetVerseAnimationStyle
                                             )
                                         }
                                     }
@@ -1081,7 +1121,8 @@ fun QuranTvScreen(
                                         onSetPlayInBackground = onSetPlayInBackground,
                                         onStopPlayback = onStopPlayback,
                                         onClearCache = onClearCache,
-                                        onRefreshCacheStats = onRefreshCacheStats
+                                        onRefreshCacheStats = onRefreshCacheStats,
+                                        onSetVerseAnimationStyle = onSetVerseAnimationStyle
                                     )
                                 }
                             }
@@ -1934,7 +1975,8 @@ private fun StyleAndMotionTabPanel(
     onSetPlayInBackground: (Boolean) -> Unit,
     onStopPlayback: () -> Unit,
     onClearCache: () -> Unit,
-    onRefreshCacheStats: () -> Unit
+    onRefreshCacheStats: () -> Unit,
+    onSetVerseAnimationStyle: (String) -> Unit
 ) {
     LazyColumn(
         modifier = Modifier
@@ -2248,7 +2290,32 @@ private fun StyleAndMotionTabPanel(
                             FilterChip(
                                 selected = kotlin.math.abs(state.transitionSpeedMs - ms) <= 150,
                                 onClick = { onSetTransitionSpeedMs(ms) },
-                                label = { Text(label) }
+                                label = { Text(label) },
+                                modifier = Modifier.tvFocusable(shape = RoundedCornerShape(10.dp), focusedScale = 1.08f)
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+                    Text("نوع أنميشن وحركة ظهور الآيات:", color = DarkInk, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    val animStyles = listOf(
+                        "zoom_glow" to "تكبير وتوهج سينمائي",
+                        "fade_smooth" to "تلاشي ناعم هادئ",
+                        "slide_up" to "صعود عمودي متدرج",
+                        "slide_horizontal" to "انزلاق أفقي سلس",
+                        "flip_3d" to "نبض وتدوير بارز",
+                        "classic" to "انتقال كلاسيكي سريع"
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(animStyles) { (id, label) ->
+                            val isSelected = state.verseAnimationStyle == id
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { onSetVerseAnimationStyle(id) },
+                                label = { Text(label) },
+                                modifier = Modifier
+                                    .tvFocusable(shape = RoundedCornerShape(10.dp), focusedScale = 1.09f)
+                                    .testTag("qtv_anim_$id")
                             )
                         }
                     }

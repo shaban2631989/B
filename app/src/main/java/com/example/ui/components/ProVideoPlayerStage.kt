@@ -19,9 +19,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -65,6 +67,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -73,6 +76,12 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import com.example.ui.theme.tvFocusable
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -189,6 +198,7 @@ fun ProVideoPlayerStage(
     var isControlsLocked by remember { mutableStateOf(false) }
     var showAdvancedDrawer by remember { mutableStateOf(true) }
     var showQuickChannelsDrawer by remember { mutableStateOf(true) }
+    var showRemotePlayerSettings by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
     var hideTimeoutSeconds by remember { mutableIntStateOf(5) } // default 5 seconds
     var positionMs by remember(video.id) { mutableLongStateOf(0L) }
@@ -627,8 +637,22 @@ fun ProVideoPlayerStage(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
+                        onClick = { showRemotePlayerSettings = !showRemotePlayerSettings },
+                        modifier = Modifier
+                            .tvFocusable(shape = CircleShape, focusedScale = 1.15f)
+                            .testTag("video_tv_settings_btn")
+                    ) {
+                        Icon(
+                            Icons.Rounded.Settings,
+                            contentDescription = "إعدادات المشغل",
+                            tint = if (showRemotePlayerSettings) Color(0xFF10B981) else Color(0xFFF3D48B)
+                        )
+                    }
+                    IconButton(
                         onClick = onSyncChannels,
-                        modifier = Modifier.testTag("video_sync_channels_btn")
+                        modifier = Modifier
+                            .tvFocusable(shape = CircleShape, focusedScale = 1.15f)
+                            .testTag("video_sync_channels_btn")
                     ) {
                         if (isSyncingChannels) {
                             CircularProgressIndicator(
@@ -646,7 +670,9 @@ fun ProVideoPlayerStage(
                     }
                     IconButton(
                         onClick = { isControlsLocked = !isControlsLocked },
-                        modifier = Modifier.testTag("video_lock_btn")
+                        modifier = Modifier
+                            .tvFocusable(shape = CircleShape, focusedScale = 1.15f)
+                            .testTag("video_lock_btn")
                     ) {
                         Icon(
                             imageVector = if (isControlsLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
@@ -699,7 +725,7 @@ fun ProVideoPlayerStage(
                                     color = if (selected) Color(0xFFF3D48B) else Color(0x2EFFFFFF),
                                     border = BorderStroke(1.dp, if (selected) Color(0xFFF3D48B) else Color(0x40FFFFFF)),
                                     modifier = Modifier
-                                        .clickable {
+                                        .tvFocusable(shape = RoundedCornerShape(10.dp), focusedScale = 1.09f) {
                                             candidateIndex = idx
                                             retryNonce++
                                         }
@@ -728,7 +754,9 @@ fun ProVideoPlayerStage(
                 ) {
                     IconButton(
                         onClick = onPrevChannel,
-                        modifier = Modifier.testTag("video_prev_channel_btn")
+                        modifier = Modifier
+                            .tvFocusable(shape = CircleShape, focusedScale = 1.16f)
+                            .testTag("video_prev_channel_btn")
                     ) {
                         Icon(Icons.Rounded.SkipPrevious, contentDescription = "القناة السابقة", tint = Color.White, modifier = Modifier.size(28.dp))
                     }
@@ -739,7 +767,9 @@ fun ProVideoPlayerStage(
                             exoPlayer.seekTo(target)
                             positionMs = target
                         },
-                        modifier = Modifier.testTag("video_rewind_10s_btn")
+                        modifier = Modifier
+                            .tvFocusable(shape = CircleShape, focusedScale = 1.16f)
+                            .testTag("video_rewind_10s_btn")
                     ) {
                         Icon(Icons.Rounded.Replay10, contentDescription = "رجوع ١٠ ثوانٍ", tint = Color.White, modifier = Modifier.size(26.dp))
                     }
@@ -764,6 +794,7 @@ fun ProVideoPlayerStage(
                         color = Color(0xFFF3D48B),
                         modifier = Modifier
                             .size(50.dp)
+                            .tvFocusable(shape = CircleShape, focusedScale = 1.18f)
                             .testTag("video_play_pause_btn")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -783,14 +814,18 @@ fun ProVideoPlayerStage(
                             exoPlayer.seekTo(target)
                             positionMs = target
                         },
-                        modifier = Modifier.testTag("video_forward_10s_btn")
+                        modifier = Modifier
+                            .tvFocusable(shape = CircleShape, focusedScale = 1.16f)
+                            .testTag("video_forward_10s_btn")
                     ) {
                         Icon(Icons.Rounded.Forward10, contentDescription = "تقديم ١٠ ثوانٍ", tint = Color.White, modifier = Modifier.size(26.dp))
                     }
 
                     IconButton(
                         onClick = onNextChannel,
-                        modifier = Modifier.testTag("video_next_channel_btn")
+                        modifier = Modifier
+                            .tvFocusable(shape = CircleShape, focusedScale = 1.16f)
+                            .testTag("video_next_channel_btn")
                     ) {
                         Icon(Icons.Rounded.SkipNext, contentDescription = "القناة التالية", tint = Color.White, modifier = Modifier.size(28.dp))
                     }
@@ -1166,19 +1201,129 @@ fun ProVideoPlayerStage(
         }
     }
 
+    @Composable
+    fun TvRemotePlayerSettingsOverlay() {
+        Dialog(onDismissRequest = { showRemotePlayerSettings = false }) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = Color(0xFF0F1D19),
+                border = BorderStroke(2.dp, Color(0xFFF3D48B)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("video_remote_settings_dialog")
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "إعدادات مشغل الفيديو والريموت",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFF3D48B)
+                        )
+                        IconButton(
+                            onClick = { showRemotePlayerSettings = false },
+                            modifier = Modifier.tvFocusable(shape = CircleShape, focusedScale = 1.15f)
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = "إغلاق", tint = Color.White)
+                        }
+                    }
+
+                    Text("أبعاد شاشة التلفاز:", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(VideoAspectMode.entries) { mode ->
+                            FilterChip(
+                                selected = aspectMode == mode,
+                                onClick = { aspectMode = mode },
+                                label = { Text(mode.labelAr, fontSize = 12.sp) },
+                                modifier = Modifier.tvFocusable(shape = RoundedCornerShape(10.dp), focusedScale = 1.09f)
+                            )
+                        }
+                    }
+
+                    Text("جودة البث:", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(VideoQualityPreset.entries) { preset ->
+                            FilterChip(
+                                selected = qualityPreset == preset,
+                                onClick = { qualityPreset = preset },
+                                label = { Text(preset.labelAr, fontSize = 12.sp) },
+                                modifier = Modifier.tvFocusable(shape = RoundedCornerShape(10.dp), focusedScale = 1.09f)
+                            )
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { isFullScreenDialog = !isFullScreenDialog; showRemotePlayerSettings = false },
+                            modifier = Modifier
+                                .weight(1f)
+                                .tvFocusable(shape = RoundedCornerShape(12.dp), focusedScale = 1.06f)
+                        ) {
+                            Text(if (isFullScreenDialog) "إنهاء ملء الشاشة" else "ملء الشاشة", color = Color(0xFFF3D48B))
+                        }
+                        OutlinedButton(
+                            onClick = { audioOnlyMode = !audioOnlyMode },
+                            modifier = Modifier
+                                .weight(1f)
+                                .tvFocusable(shape = RoundedCornerShape(12.dp), focusedScale = 1.06f)
+                        ) {
+                            Text(if (audioOnlyMode) "إظهار الصورة" else "صوت فقط", color = Color.White)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showRemotePlayerSettings) {
+        TvRemotePlayerSettingsOverlay()
+    }
+
     if (!isFullScreenDialog) {
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = Color(0xFF0A1412),
             tonalElevation = 4.dp,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusable()
+                .onPreviewKeyEvent { keyEvent ->
+                    if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (keyEvent.key) {
+                        Key.Menu, Key.Settings, Key.Info -> {
+                            showRemotePlayerSettings = !showRemotePlayerSettings
+                            controlsVisible = true
+                            true
+                        }
+                        Key.ChannelUp, Key.PageUp -> {
+                            onNextChannel()
+                            true
+                        }
+                        Key.ChannelDown, Key.PageDown -> {
+                            onPrevChannel()
+                            true
+                        }
+                        Key.MediaPlayPause -> {
+                            if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                            true
+                        }
+                        else -> false
+                    }
+                }
         ) {
             Column {
                 VideoSurfaceContent(
                     containerModifier = Modifier
                         .fillMaxWidth()
                         .then(
-                            if (isWide) Modifier.height(340.dp)
+                            if (isWide) Modifier.height(440.dp)
                             else Modifier.aspectRatio(aspectMode.ratio)
                         )
                 )
@@ -1203,16 +1348,44 @@ fun ProVideoPlayerStage(
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
             BackHandler {
-                isFullScreenDialog = false
-                if (isLandscapeForced) {
-                    isLandscapeForced = false
-                    activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                if (showRemotePlayerSettings) {
+                    showRemotePlayerSettings = false
+                } else {
+                    isFullScreenDialog = false
+                    if (isLandscapeForced) {
+                        isLandscapeForced = false
+                        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    }
                 }
             }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color.Black)
+                    .focusable()
+                    .onPreviewKeyEvent { keyEvent ->
+                        if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        when (keyEvent.key) {
+                            Key.Menu, Key.Settings, Key.Info -> {
+                                showRemotePlayerSettings = !showRemotePlayerSettings
+                                controlsVisible = true
+                                true
+                            }
+                            Key.ChannelUp, Key.PageUp -> {
+                                onNextChannel()
+                                true
+                            }
+                            Key.ChannelDown, Key.PageDown -> {
+                                onPrevChannel()
+                                true
+                            }
+                            Key.MediaPlayPause -> {
+                                if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                                true
+                            }
+                            else -> false
+                        }
+                    }
             ) {
                 VideoSurfaceContent(containerModifier = Modifier.fillMaxSize())
                 IconButton(
@@ -1226,6 +1399,7 @@ fun ProVideoPlayerStage(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(12.dp)
+                        .tvFocusable(shape = CircleShape, focusedScale = 1.15f)
                 ) {
                     Icon(Icons.Rounded.Close, contentDescription = "إغلاق ملء الشاشة", tint = Color.White, modifier = Modifier.size(28.dp))
                 }
@@ -1265,7 +1439,7 @@ private fun ProVideoPillButton(
         ),
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
-            .clickable(onClick = onClick)
+            .tvFocusable(shape = RoundedCornerShape(14.dp), focusedScale = 1.09f, onClick = onClick)
             .testTag(tag)
     ) {
         Row(
